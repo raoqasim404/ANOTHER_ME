@@ -9,7 +9,7 @@
 - **Local-first brain:** talks to Ollama on your machine. No cloud key is needed. The default Qwen 3 8B model is a quality-first starting point; a 4B model is an option for a snappier CPU experience.
 - **Private local web app:** a responsive chat UI at `http://127.0.0.1:8000` with per-browser conversation history and streamed assistant tokens.
 - **Bounded agent loop:** tool calling with a six-step ceiling, errors returned to the model, and no unrestricted autonomous loop.
-- **Persistent memory:** SQLite facts and conversation history with local full-text search. You can inspect memory from the UI.
+- **Persistent memory:** SQLite facts and conversation history with local full-text search. MATE seeds the owner-approved project vision once on startup so it can state this project goal accurately; it does not invent personal biography. You can inspect memory from the UI.
 - **Starter tools:** web search/fetch, browser page text extraction, workspace file read/list/write, machine info, GitHub read operations, and explicit memory store/recall.
 - **Approval before execution:** shell commands and file writes pause for your approval. The approval screen shows the arguments; rejecting means the action does not run.
 - **Local-only by default:** server binds to loopback. Do not expose it to your LAN or the internet without adding authentication and transport security.
@@ -46,12 +46,13 @@ The terminal alternative is `mate chat`. Use `mate remember "I am working on ...
 
 - **Browser automation dependency:** `pip install -e ".[browser]"` then `playwright install chromium`. Browser page text extraction is read-only in this starter.
 - **GitHub read access:** `pip install -e ".[github]"`, then put a narrowly-scoped GitHub token in your private `.env` as `GITHUB_TOKEN`. Do not commit `.env` or tokens.
-- **Push-to-talk voice:** install `pip install -e ".[voice]"` to enable local faster-whisper transcription from the browser microphone. Reply speech can use the browser/OS voice when enabled; it is not a voice clone. Wake word and always-listening behavior are not implemented. See [docs/VOICE.md](docs/VOICE.md) for data handling and limits.
+- **Push-to-talk voice:** install `pip install -e ".[voice]"` to enable local faster-whisper transcription from the browser microphone. Reply speech can use an installed browser/OS voice; it is not a voice clone. Wake word and always-listening behavior are not implemented. See [docs/VOICE.md](docs/VOICE.md) for data handling and limits.
+- **Windows tray companion (new):** install `pip install -e ".[desktop]"`, then run `mate companion` from the repository. It starts MATE in a hidden background process and adds tray controls to open, start, stop, or restart the local server. It does not auto-start with Windows or listen for a wake word. Its log is `MATE_DATA_DIR/logs/companion-server.log`.
 - **Google Drive/Gmail, Dropbox, Supabase, Linear, Vercel:** credentials are not needed for the core and are not yet wired to user-facing tools. The architecture deliberately adds one connector at a time with minimal scopes and review gates.
 
 ### Run at login / 24-7 use
 
-`mate serve` is a foreground process; Ollama is normally a Windows background service. To keep MATE available, configure Windows Task Scheduler to run `run-mate.ps1` at your user login, with the repository as the working directory. Disable sleep while plugged in if you need it awake. A laptop lid close, sleep, reboot, Windows update, or power loss will interrupt it—“24/7” needs an always-on host and reliable power/network, not just an agent loop.
+`mate serve` is a foreground process. The optional `mate companion` tray app manages MATE in the background for the current Windows login; it is not installed as a service and does not auto-start by default. If you choose, configure Windows Task Scheduler to run `run-companion.ps1` at your interactive user login. Ollama is normally a Windows background service. Disable sleep while plugged in if you need MATE available; lid close, sleep, reboot, Windows update, or power loss will interrupt it. The tray companion has no wake-word or background microphone capture yet.
 
 ## Safety, privacy, and current limits
 

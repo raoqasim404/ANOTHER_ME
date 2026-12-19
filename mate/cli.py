@@ -34,6 +34,18 @@ def serve(
 
 
 @app.command()
+def companion() -> None:
+    """Run the optional Windows system-tray companion and local MATE server."""
+    try:
+        from mate.companion import run_companion
+
+        run_companion()
+    except RuntimeError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1) from exc
+
+
+@app.command()
 def chat() -> None:
     """Start a terminal chat with Mate."""
     from mate.agent import Agent
