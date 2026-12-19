@@ -12,6 +12,17 @@ from threading import RLock
 
 from mate.config import settings
 
+OWNER_PROFILE_FACTS = (
+    (
+        "My long-term vision for MATE is a local-first, voice-first personal agent that can remember context I choose to share and perform useful computer and internet tasks with my permission. Wake-word, 24/7 availability, phone access, meetings, and broad desktop/account automation are goals to build carefully, not current capabilities.",
+        "project",
+    ),
+    (
+        "I want MATE to improve through research, measured testing, and real capabilities; it should be fast, reliable, and honest about limitations rather than claiming superhuman ability.",
+        "preference",
+    ),
+)
+
 
 class MemoryStore:
     def __init__(self, db_path: str | Path | None = None) -> None:
@@ -44,6 +55,21 @@ class MemoryStore:
             c.execute("""CREATE TRIGGER IF NOT EXISTS facts_au AFTER UPDATE ON facts BEGIN
                 INSERT INTO facts_fts(facts_fts, rowid, fact, category) VALUES('delete', old.id, old.fact, old.category);
                 INSERT INTO facts_fts(rowid, fact, category) VALUES (new.id, new.fact, new.category); END""")
+
+    def seed_owner_profile(self) -> None:
+        """Save only the project goals the owner explicitly supplied, once per fact."""
+        with self._lock, self._connect() as c:
+            for fact, category in OWNER_PROFILE_FACTS:
+                exists = c.execute(
+                    "SELECT 1 FROM facts WHERE fact=? AND category=? LIMIT 1", (fact, category)
+                ).fetchone()
+                if exists:
+                    continue
+                now = self._now()
+                c.execute(
+                    "INSERT INTO facts(fact, category, created_at, updated_at) VALUES(?,?,?,?)",
+                    (fact, category, now, now),
+                )
 
     @staticmethod
     def _now() -> str:

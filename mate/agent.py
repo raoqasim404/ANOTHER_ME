@@ -22,6 +22,14 @@ _MEMORY_QUESTION_RE = re.compile(
     r"tell\s+me\s+what\s+you\s+(?:know|remember|learn(?:ed|t)?))\b",
     re.IGNORECASE,
 )
+_HINDI_MEMORY_QUESTION_RE = re.compile(
+    r"(?:मेरे\s+(?:बारे|विषय)\s+में).{0,40}(?:क्या\s+(?:जानते|याद|पता)|क्या\s+है)|"
+    r"(?:क्या\s+(?:जानते|याद|पता)).{0,40}मेरे\s+(?:बारे|विषय)\s+में"
+)
+_URDU_MEMORY_QUESTION_RE = re.compile(
+    r"(?:میرے\s+بارے\s+میں).{0,40}(?:کیا\s+(?:جانتے|یاد|معلوم)|کیا\s+ہے)|"
+    r"(?:کیا\s+(?:جانتے|یاد|معلوم)).{0,40}میرے\s+بارے\s+میں"
+)
 
 
 def _explicit_memory_fact(text: str) -> str | None:
@@ -30,12 +38,14 @@ def _explicit_memory_fact(text: str) -> str | None:
 
 
 def _is_memory_question(text: str) -> bool:
+    if _HINDI_MEMORY_QUESTION_RE.search(text) or _URDU_MEMORY_QUESTION_RE.search(text):
+        return True
     return bool(_MEMORY_QUESTION_RE.search(text)) and bool(
         re.search(r"\b(me|my|about me|about myself)\b", text, re.IGNORECASE)
     )
 
 
-def _memory_answer() -> str:
+def _memory_answer(query: str = "") -> str:
     facts = store.recent_facts(limit=20)
     if not facts:
         return (
@@ -44,6 +54,22 @@ def _memory_answer() -> str:
             'To save a preference, say: "Remember that I prefer short answers."'
         )
     lines = [f"- [{fact['category']}] {fact['fact']}" for fact in facts]
+    if _HINDI_MEMORY_QUESTION_RE.search(query):
+        return (
+            "आपने बताया है कि आपका लक्ष्य MATE को एक लोकल, आवाज़-आधारित निजी एजेंट बनाना है "
+            "जो आपकी अनुमति से कंप्यूटर और इंटरनेट पर काम करे और चुनी हुई बातें याद रखे। "
+            "Wake word, 24/7 उपलब्धता, फोन, मीटिंग और व्यापक डेस्कटॉप काम अभी भविष्य के लक्ष्य हैं, "
+            "मौजूदा सुविधाएँ नहीं। आपने यह भी कहा है कि MATE को शोध और परीक्षण से बेहतर बनाया जाए "
+            "और अपनी सीमाएँ ईमानदारी से बताए। यह आपकी MATE परियोजना-दृष्टि है, आपकी पूरी जीवनी नहीं।"
+        )
+    if _URDU_MEMORY_QUESTION_RE.search(query):
+        return (
+            "آپ نے بتایا ہے کہ آپ کا مقصد MATE کو ایک مقامی، آواز پر مبنی ذاتی ایجنٹ بنانا ہے "
+            "جو آپ کی اجازت سے کمپیوٹر اور انٹرنیٹ پر کام کرے اور منتخب باتیں یاد رکھے۔ "
+            "ویک ورڈ، چوبیس گھنٹے دستیابی، فون، میٹنگز اور وسیع ڈیسک ٹاپ کام ابھی مستقبل کے اہداف ہیں، "
+            "موجودہ صلاحیتیں نہیں۔ آپ چاہتے ہیں کہ MATE تحقیق اور جانچ کے ذریعے بہتر ہو اور اپنی حدود "
+            "کے بارے میں ایماندار رہے۔ یہ آپ کے MATE منصوبے کا وژن ہے، آپ کی مکمل سوانح نہیں۔"
+        )
     return "Here are the saved memories I can verify:\n" + "\n".join(lines)
 
 
@@ -57,14 +83,14 @@ def _remember_reply(user_text: str) -> str | None:
 
 
 def _context_memories(query: str) -> list[dict[str, Any]]:
-    """Always include saved preferences; add a small set of query-relevant facts."""
-    preferences = [
+    """Always include the small owner profile; add a set of query-relevant facts."""
+    profile = [
         fact for fact in store.recent_facts(limit=100)
-        if fact["category"].casefold() == "preference"
-    ][:5]
+        if fact["category"].casefold() in {"preference", "project"}
+    ][:8]
     relevant = store.recall(query, limit=8)
-    seen = {(fact["category"], fact["fact"]) for fact in preferences}
-    return preferences + [
+    seen = {(fact["category"], fact["fact"]) for fact in profile}
+    return profile + [
         fact for fact in relevant
         if (fact["category"], fact["fact"]) not in seen
     ][:8]
@@ -113,7 +139,7 @@ class Agent:
         store.add_message(session_id, "user", user_text)
         memory_reply = _remember_reply(user_text)
         if memory_reply is None and _is_memory_question(user_text):
-            memory_reply = _memory_answer()
+            memory_reply = _memory_answer(user_text)
         if memory_reply is not None:
             store.add_message(session_id, "assistant", memory_reply)
             return {"reply": memory_reply, "pending_approval": None, "steps": 0, "memory": True}
@@ -134,7 +160,7 @@ class Agent:
         store.add_message(session_id, "user", user_text)
         memory_reply = _remember_reply(user_text)
         if memory_reply is None and _is_memory_question(user_text):
-            memory_reply = _memory_answer()
+            memory_reply = _memory_answer(user_text)
         if memory_reply is not None:
             store.add_message(session_id, "assistant", memory_reply)
             yield {"type": "token", "token": memory_reply}

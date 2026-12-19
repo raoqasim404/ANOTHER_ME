@@ -4,7 +4,7 @@ A convincing “another me” is a measured system, not an unlimited agent loop.
 
 ## Phase 0 — useful local core (in this repository)
 
-- Ollama + bounded tool-use loop; personal SQLite memory; local web app and CLI.
+- Ollama + bounded tool-use loop; personal SQLite memory; local web app and CLI. On startup, save the owner's explicit MATE project vision and iteration preference once in local memory, so MATE can recall these without pretending it knows unrelated biography.
 - Workspace-only file tools; approval for shell and writes; six tool steps maximum.
 - GitHub read-only tool and public-web search/fetch.
 - Initial push-to-talk voice path is now wired as an optional local Whisper input plus browser speech output. No wake word, always-listening mode, voice clone, or meeting attendance.
@@ -14,7 +14,7 @@ A convincing “another me” is a measured system, not an unlimited agent loop.
 - Add a task/activity ledger, durable approvals, cancellation, tool timeouts, retries with budgets, and structured audit records.
 - Add evaluation fixtures for tool selection, memory retrieval, prompt injection, refusal, recovery from errors, and latency on this exact laptop.
 - Add encrypted-at-rest memory option, export/delete controls, retention settings, and user-editable identity/preferences.
-- Voice-quality iteration (this branch): use the multilingual `small` Whisper model, choose Auto/English/Urdu/Punjabi hints, enable browser noise suppression/automatic gain control, avoid the aggressive VAD gate that can drop quiet speech, and let Rao select installed reply voices and speech speed. The small model downloads separately on first use and may take longer on CPU; this remains push-to-talk, not always listening.
+- Voice-quality iteration (this branch): use the multilingual `small` Whisper model, choose Auto/English/Hindi/Urdu/Punjabi hints, enable browser noise suppression/automatic gain control, avoid the aggressive VAD gate that can drop quiet speech, and let Rao select installed reply voices and speech speed. The small model downloads separately on first use and may take longer on CPU; this remains push-to-talk, not always listening.
 - Build a Windows-native companion that can stay available outside a browser: begin with a tray app, explicit start/stop, visible microphone state, a global push-to-talk hotkey, and local health/restart handling. Keep auto-start and wake listening opt-in.
 - Add local wake-word detection only after the companion has a visible listening indicator, one-click hardware/software mute, configurable quiet hours, and a tested false-wake rate. The wake detector should not upload audio.
 - Add visible desktop actions beyond browser automation: inspect the current screen/window, propose a small UI Automation action plan, show a live action trace, and require approval for irreversible or external actions. Start with a narrow allowlist and undo/stop controls; do not hand the model unrestricted mouse/keyboard or shell access.

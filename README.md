@@ -2,7 +2,7 @@
 
 **Your local-first personal AI companion.** MATE is the first honest, usable foundation for the “another me” idea: a private local model, a persistent memory, a browser chat, and an agent loop that can use a small set of tools. Risky actions are approval-gated.
 
-> This is a foundation, not a finished autonomous human replacement. It does not currently read or send WhatsApp messages, attend meetings, manage social accounts, or clone your voice. Those require carefully scoped integrations, identity safeguards, and explicit consent. The roadmap calls them out rather than pretending they already work.
+> This is a foundation, not a finished autonomous human replacement. It does not currently read or send WhatsApp messages, attend meetings, manage social accounts, or clone your voice. Those require carefully scoped integrations, identity safeguards, and explicit consent. The roadmap calls them out rather than pretending they already work. The long-term product direction and build contract are in [docs/VISION.md](docs/VISION.md); this vision is stored as local project memory on startup so MATE can accurately recall why it is being built.
 
 ## What works now
 

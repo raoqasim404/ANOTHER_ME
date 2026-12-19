@@ -27,6 +27,7 @@ agent = Agent(brain=brain)
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    store.seed_owner_profile()
     yield
     await brain.close()
 

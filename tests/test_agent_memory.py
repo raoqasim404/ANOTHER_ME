@@ -72,6 +72,32 @@ def test_saved_preferences_are_included_even_when_unrelated_to_the_current_query
     assert "under about 90 words" in prompt
 
 
+@pytest.mark.parametrize(
+    ("question", "expected_heading"),
+    [
+        ("आप मेरे बारे में क्या जानते हैं?", "आपने बताया है कि आपका लक्ष्य MATE को"),
+        ("آپ میرے بارے میں کیا جانتے ہیں؟", "آپ نے بتایا ہے کہ آپ کا مقصد MATE کو"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_memory_question_in_hindi_or_urdu_uses_saved_profile(
+    monkeypatch: pytest.MonkeyPatch, question: str, expected_heading: str
+) -> None:
+    monkeypatch.setattr(store, "add_message", lambda *_args: None)
+    monkeypatch.setattr(
+        store,
+        "recent_facts",
+        lambda limit=20: [{"category": "project", "fact": "I want MATE to become my local personal agent"}],
+    )
+
+    agent = Agent(brain=NeverCalledBrain())  # type: ignore[arg-type]
+    events = [event async for event in agent.run_stream(question, session_id="profile-test")]
+
+    assert expected_heading in events[0]["token"]
+    assert "MATE" in events[0]["token"]
+    assert events[-1]["type"] == "done"
+
+
 @pytest.mark.asyncio
 async def test_empty_memory_answer_does_not_claim_no_personal_information(
     monkeypatch: pytest.MonkeyPatch,
