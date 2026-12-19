@@ -1,12 +1,71 @@
-# OpenClaw + Ollama + Freefall
+# Local assistant stack: OpenJarvis / OpenClaw + Ollama + Freefall
 
-This repository's recommended experiment is to use **OpenClaw as the assistant/runtime**, **Ollama as the local model provider**, and **Freefall as an optional screen/desktop MCP tool**. This is an integration between separately installed projects; it does not copy or fork their source into MATE. The Windows Freefall client is explicitly a preview, so verify its supported actions on your own machine before depending on it.
+This repository is evaluating a **single primary assistant runtime**, backed by **Ollama** and optionally connected to **Freefall** as a screen/desktop MCP tool. These projects remain separate installs; this repo does not copy or fork their code.
 
-- [OpenClaw](https://github.com/openclaw/openclaw) — assistant gateway, sessions, channels, and tool policies.
-- [Freefall](https://github.com/walidboulanouar/freefall) — MIT-licensed voice/screen agent with a stdio MCP server and local model support.
+- [OpenJarvis](https://github.com/open-jarvis/OpenJarvis) — Apache-2.0 local-first Python assistant framework; its project documents a native Windows installer, Ollama setup, an explicit CLI voice mode, and an MCP client for external tools.
+- [OpenClaw](https://github.com/openclaw/openclaw) — assistant gateway with a broader chat-channel ecosystem and MCP client.
+- [Freefall](https://github.com/walidboulanouar/freefall) — MIT-licensed screen/desktop agent with an MCP server and local model support.
 - [Ollama](https://ollama.com/) — local model runtime.
 
-## Windows setup
+## Which assistant should be the “brain”?
+
+**OpenJarvis is now the first candidate I recommend testing for Rao's local voice-first goal.** Its docs describe explicit speech input/output in `jarvis chat --voice`, local model support, and external MCP tools, so it can connect to Freefall directly without putting OpenClaw in the middle. The voice mode is not a wake-word service: it requires an explicit CLI interaction, and its accuracy/latency have not been tested on Rao's Windows laptop.
+
+Choose **OpenClaw** instead if cross-app messaging channels, Gateway sessions, and its larger connector ecosystem are the priority. OpenClaw + Ollama + Freefall is still supported by the helper in this repo. Avoid running OpenJarvis and OpenClaw as co-equal agents at first; that duplicates prompts, tool policies, and memory and makes failures harder to diagnose.
+
+A low-risk sequence is: install and test one assistant with text → verify local model routing → test explicit voice → only then connect Freefall MCP with a limited tool whitelist. Freefall's Windows build is preview and its current desktop action support is restricted; do not assume it can reliably click/type on Windows.
+
+## First try: OpenJarvis + Ollama + Freefall
+
+1. Review OpenJarvis's [Windows installation instructions](https://open-jarvis.github.io/OpenJarvis/getting-started/install/) and installer before running it. The project offers a native Windows installer that sets up Ollama and a starter model; this is separate from MATE's Python environment.
+2. In a fresh PowerShell window, check model/runtime health and test normal text chat before enabling tools:
+
+   ```powershell
+   jarvis doctor
+   jarvis init --preset chat-simple --force
+   jarvis ask "Reply with exactly: local model ready"
+   ```
+
+   `chat-simple` intentionally has no tools. For an agent that can consume MCP tools, use OpenJarvis's `orchestrator` or `native_react` agent. Voice is explicit CLI voice mode (`jarvis chat --voice`), not an always-on listener or “DADDY'S HOME” wake word. Install/verify its documented desktop/speech dependencies first; we have not tested Windows audio quality or latency.
+3. Install Freefall's official Windows MSI. For OpenJarvis, configure its user settings (normally `%USERPROFILE%\.openjarvis\config.toml`) with Ollama and MCP enabled. Merge with existing settings rather than duplicating TOML sections:
+
+   ```toml
+   [engine]
+   default = "ollama"
+
+   [intelligence]
+   default_model = "qwen3:8b"
+
+   [agent]
+   default_agent = "orchestrator"
+
+   [tools.mcp]
+   enabled = true
+   servers = "mcp-servers.json"
+   ```
+
+4. Create `%USERPROFILE%\.openjarvis\mcp-servers.json` with the Freefall MSI's bundled Python as an MCP subprocess. The default MSI path is shown below; if installed elsewhere, use the actual path to `brain\python\python.exe`. Keep the initial tool whitelist conservative; it intentionally excludes direct action/mode-changing tools.
+
+   ```json
+   [
+     {
+       "name": "freefall",
+       "command": "C:\\Program Files\\Freefall\\brain\\python\\python.exe",
+       "args": ["-I", "-B", "-m", "freefall.cli", "mcp"],
+       "include_tools": [
+         "freefall_observe",
+         "freefall_run_task",
+         "freefall_task_status",
+         "freefall_tasks",
+         "freefall_stop"
+       ]
+     }
+   ]
+   ```
+
+   OpenJarvis's MCP integration is documented at [External MCP Servers](https://open-jarvis.github.io/OpenJarvis/user-guide/mcp-external-servers/). The Windows-specific bundled-Python path is based on Freefall's current MSI packaging and has not been exercised from an OpenJarvis Windows install here. OpenJarvis discovers MCP tools when a tool-using agent starts; confirm in logs that the Freefall tools were discovered before asking it to use them.
+
+## OpenClaw route (alternative)
 
 1. Install Ollama and OpenClaw using their official instructions. OpenClaw's Windows installer/onboarding is the preferred path. Restart PowerShell after installing tools so their PATH updates are visible.
 2. Install Freefall from its [official releases](https://github.com/walidboulanouar/freefall/releases/latest). Its Windows MSI is unsigned and Windows/Linux support is marked preview by Freefall; only install it if you are comfortable reviewing the publisher/release and accepting that preview status.
@@ -31,16 +90,16 @@ This repository's recommended experiment is to use **OpenClaw as the assistant/r
    .\scripts\connect-openclaw-freefall.ps1 -Model qwen3:8b
    ```
 
-   This uses OpenClaw's CLI to update the user's OpenClaw settings; it does not change MATE's `.env`. The script requires `openclaw`, `ollama`, and Freefall's `freefall-windows` command on PATH. The Windows MSI does **not** install a `freefall` CLI command; the helper locates the MSI's bundled Python and registers `python -I -B -m freefall.cli mcp` as OpenClaw's stdio server. If the MCP probe fails, rerun `openclaw mcp doctor freefall --probe` and check that the MSI's `brain\\python\\python.exe` exists.
+   This uses OpenClaw's CLI to update the user's OpenClaw settings; it does not change MATE's `.env`. The script requires `openclaw`, `ollama`, and Freefall's `freefall-windows` command on PATH. The Windows MSI does **not** install a `freefall` CLI command; the helper locates the MSI's bundled Python and registers `python -I -B -m freefall.cli mcp` as OpenClaw's stdio server. If the MCP probe fails, rerun `openclaw mcp doctor freefall --probe` and check that the MSI's `brain\python\python.exe` exists.
 
-   Manual equivalent (after installing Freefall):
+   Manual equivalent (after installing Freefall; the tool filter omits direct action/mode-changing tools):
 
    ```powershell
    $client = (Get-Command freefall-windows).Source
    $install = Split-Path -Parent (Split-Path -Parent $client)
-   $python = Join-Path $install "brain\\python\\python.exe"
+   $python = Join-Path $install "brain\python\python.exe"
    openclaw models set ollama/qwen3:8b
-   openclaw mcp add freefall --command $python --arg=-I --arg=-B --arg=-m --arg=freefall.cli --arg=mcp --cwd $install
+   openclaw mcp add freefall --command $python --arg=-I --arg=-B --arg=-m --arg=freefall.cli --arg=mcp --cwd $install --include freefall_observe,freefall_run_task,freefall_task_status,freefall_tasks,freefall_stop
    openclaw mcp doctor freefall --probe
    ```
 
@@ -72,5 +131,5 @@ The current Freefall Windows runner documents Drive mode as unavailable. Its MCP
 
 - `openclaw models set` fails: finish `openclaw onboard` with Ollama first, verify Ollama is running and the model appears in `ollama list`, then retry.
 - `freefall-windows` is not found: install the official Freefall Windows MSI, open a new PowerShell window, and check `Get-Command freefall-windows`.
-- MCP probe cannot launch Freefall: verify the MSI's `brain\\python\\python.exe` exists next to the `bin\\freefall-windows.exe` install, then run `openclaw mcp doctor freefall --probe`. The helper configures OpenClaw to invoke Freefall's bundled `freefall.cli` module directly.
+- MCP probe cannot launch Freefall: verify the MSI's `brain\python\python.exe` exists next to the `bin\freefall-windows.exe` install, then run `openclaw mcp doctor freefall --probe`. The helper configures OpenClaw to invoke Freefall's bundled `freefall.cli` module directly.
 - Assistant is slow or invents tool calls: test the model directly first, then try an installed model with stronger tool-use support or reduce context/workload. Do not work around repeated model failures by giving broader host permissions.

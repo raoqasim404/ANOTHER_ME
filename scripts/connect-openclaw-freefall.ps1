@@ -39,7 +39,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Registering Freefall's local MCP server with OpenClaw..."
-& openclaw mcp add freefall --command $freefallPython --arg=-I --arg=-B --arg=-m --arg=freefall.cli --arg=mcp --cwd $freefallInstallDir
+& openclaw mcp add freefall --command $freefallPython --arg=-I --arg=-B --arg=-m --arg=freefall.cli --arg=mcp --cwd $freefallInstallDir --include freefall_observe,freefall_run_task,freefall_task_status,freefall_tasks,freefall_stop
 if ($LASTEXITCODE -ne 0) {
     throw "OpenClaw could not register Freefall. If it is already registered, run 'openclaw mcp doctor freefall --probe' to inspect it."
 }
