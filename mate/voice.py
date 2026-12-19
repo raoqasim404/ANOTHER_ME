@@ -1,11 +1,17 @@
-"""Optional, local CPU speech recognition for push-to-talk commands."""
+"""Optional, local speech recognition for push-to-talk commands.
+
+The native CTranslate2 runtime used by faster-whisper can terminate the Python
+process on some Windows machines. Run transcription in a short-lived child
+process so a native crash cannot take down MATE's web server.
+"""
 from __future__ import annotations
 
+import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 from threading import Lock
-
-from mate.config import settings
 
 
 class VoiceUnavailable(RuntimeError):
@@ -13,52 +19,42 @@ class VoiceUnavailable(RuntimeError):
 
 
 class LocalTranscriber:
-    """Lazily load faster-whisper and keep its model under MATE_DATA_DIR."""
+    """Run local Whisper in an isolated process and persist its model in MATE data."""
 
     def __init__(self) -> None:
-        self._model = None
-        self._load_lock = Lock()
         self._run_lock = Lock()
 
-    def _get_model(self):
-        if self._model is not None:
-            return self._model
-        with self._load_lock:
-            if self._model is None:
-                try:
-                    from faster_whisper import WhisperModel
-                except ImportError as exc:
-                    raise VoiceUnavailable(
-                        'Local voice input is not installed. Run `python -m pip install -e \".[voice]\"`.'
-                    ) from exc
-                model_dir = Path(settings.mate_data_dir).expanduser() / "models" / "whisper"
-                model_dir.mkdir(parents=True, exist_ok=True)
-                self._model = WhisperModel(
-                    settings.mate_stt_model,
-                    device="cpu",
-                    compute_type="int8",
-                    cpu_threads=max(1, min(6, os.cpu_count() or 4)),
-                    num_workers=1,
-                    download_root=str(model_dir),
-                )
-        return self._model
-
     def transcribe(self, audio_path: str | Path) -> dict[str, str | float | None]:
-        model = self._get_model()
-        # A single CPU model instance is shared; serialize calls to avoid resource spikes.
+        """Transcribe in a child process so native runtime faults don't kill the API."""
+        worker = [sys.executable, "-X", "faulthandler", "-m", "mate.voice_worker", str(audio_path)]
         with self._run_lock:
-            segments, info = model.transcribe(
-                str(audio_path),
-                beam_size=1,
-                vad_filter=True,
-                condition_on_previous_text=False,
-            )
-            text = " ".join(segment.text.strip() for segment in segments).strip()
-        return {
-            "text": text,
-            "language": getattr(info, "language", None),
-            "language_probability": getattr(info, "language_probability", None),
-        }
+            try:
+                completed = subprocess.run(
+                    worker,
+                    capture_output=True,
+                    check=False,
+                    text=True,
+                    timeout=900,
+                    env=os.environ.copy(),
+                )
+            except subprocess.TimeoutExpired as exc:
+                raise RuntimeError("Local transcription exceeded the 15-minute safety limit.") from exc
+
+        if completed.returncode != 0:
+            detail = completed.stderr.strip().splitlines()
+            reason = detail[-1] if detail else f"worker exited with code {completed.returncode}"
+            if completed.returncode == 3:
+                raise VoiceUnavailable(reason)
+            raise RuntimeError(f"Isolated local speech recognition failed: {reason}")
+
+        output_lines = [line for line in completed.stdout.splitlines() if line.strip()]
+        try:
+            result = json.loads(output_lines[-1])
+        except (IndexError, json.JSONDecodeError) as exc:
+            raise RuntimeError("Isolated speech recognizer returned invalid output.") from exc
+        if not isinstance(result, dict) or not isinstance(result.get("text"), str):
+            raise TypeError("Isolated speech recognizer returned an invalid transcript.")
+        return result
 
 
 transcriber = LocalTranscriber()

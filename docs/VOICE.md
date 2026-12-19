@@ -1,6 +1,6 @@
 # MATE voice interaction (first milestone)
 
-MATE now has **push-to-talk voice input**, not an always-listening assistant. The browser captures a short audio clip only after you press the Voice button; a second click stops and submits it. The app posts the clip to its local FastAPI server, transcribes it with `faster-whisper` on CPU, sends the recognized text through the existing bounded agent, and deletes the temporary audio file. The initial Whisper model is downloaded on first use and stored under `MATE_DATA_DIR/models/whisper` (set this to `F:\MATE\data` on Rao's machine).
+MATE now has **push-to-talk voice input**, not an always-listening assistant. The browser captures a short audio clip only after you press the Voice button; a second click stops and submits it. The app posts the clip to its local FastAPI server, transcribes it with `faster-whisper` on CPU in an isolated worker process, sends the recognized text through the existing bounded agent, and deletes the temporary audio file. Isolating the native CTranslate2 runtime prevents a Windows native crash from taking down the MATE web server; if the runtime crashes, that voice request fails while text chat remains available. The initial Whisper model is downloaded on first use and stored under `MATE_DATA_DIR/models/whisper` (set this to `F:\MATE\data` on Rao's machine).
 
 ## Install optional local speech recognition
 
