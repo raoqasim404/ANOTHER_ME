@@ -16,7 +16,7 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     assert page.status_code == 200
     assert '<button class="nav muted" id="memory-btn">' in page.text
     assert 'id="memory-btn-top"' in page.text
-    assert 'src="/assets/app.js?v=0.4.0"' in page.text
+    assert 'src="/assets/app.js?v=0.5.0"' in page.text
     assert "PERSONAL AGENT · LOCAL PROTOTYPE" in page.text
     assert "YOUR DIGITAL TWIN, ONLINE" not in page.text
     assert script.status_code == 200
@@ -24,3 +24,5 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     assert "memory-btn-top" in script.text
     assert "addResponseTiming" in script.text
     assert "performance.now()" in script.text
+    assert "serverReachable" in script.text
+    assert "MATE is offline" in script.text

@@ -5,9 +5,17 @@
   const sessionId = localStorage.getItem('mate-session') || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
   localStorage.setItem('mate-session', sessionId);
   let busy = false;
+  let serverReachable = false;
+  let modelReachable = false;
   let recorder = null;
   let recordingStream = null;
   let audioChunks = [];
+
+  function syncControls() {
+    send.disabled = busy || !serverReachable || !modelReachable;
+    voiceButton.disabled = !serverReachable || !modelReachable || (busy && recorder?.state !== 'recording');
+  }
+  syncControls();
 
   function scrollBottom() { chat.scrollTop = chat.scrollHeight; }
   function cleanAssistantText(text) {
@@ -50,16 +58,16 @@
       if (!response.ok) throw new Error(data.detail || `HTTP ${response.status}`);
       const transcript = (data.text || '').trim();
       if (!transcript) throw new Error('No speech was detected');
-      busy = false; send.disabled = false;
+      busy = false; syncControls();
       await sendText(transcript);
     } catch (err) {
       addMessage('assistant', `Voice input failed: ${err.message}`);
     } finally {
       recordingStream?.getTracks().forEach(track => track.stop());
       recordingStream = null; recorder = null; audioChunks = [];
-      voiceButton.disabled = false; voiceButton.textContent = '🎙 Voice';
+      voiceButton.textContent = '🎙 Voice';
       voiceButton.classList.remove('recording'); voiceButton.setAttribute('aria-pressed', 'false');
-      busy = false; send.disabled = false; typing.classList.add('hidden');
+      busy = false; syncControls(); typing.classList.add('hidden');
       const label = typing.querySelector('label'); if (label) label.textContent = 'Mate is thinking';
     }
   }
@@ -90,7 +98,7 @@
         finishVoiceCapture(blob);
       };
       recorder.start();
-      busy = true; send.disabled = true; typing.classList.remove('hidden');
+      busy = true; syncControls(); typing.classList.remove('hidden');
       voiceButton.classList.add('recording'); voiceButton.textContent = 'Stop & send';
       voiceButton.setAttribute('aria-pressed', 'true');
       const label = typing.querySelector('label'); if (label) label.textContent = 'Recording · click Stop & send when finished';
@@ -155,7 +163,11 @@
 
   async function sendText(text = input.value) {
     text = text.trim(); if (!text || busy) return;
-    busy = true; input.value = ''; input.style.height = 'auto'; send.disabled = true;
+    if (!serverReachable || !modelReachable) {
+      addMessage('assistant', 'MATE is offline. Start its server and Ollama before sending a command.');
+      return;
+    }
+    busy = true; syncControls(); input.value = ''; input.style.height = 'auto';
     addMessage('user', text);
     const assistant = addMessage('assistant', '');
     const streamState = {textNode: null, rawText: '', rendered: false, pendingApproval: false, startedAt: performance.now(), firstTokenMs: null, timingAdded: false};
@@ -206,7 +218,7 @@
     } finally {
       if (!streamState.pendingApproval) typing.classList.add('hidden');
       const label = typing.querySelector('label'); if (label) label.textContent = 'Mate is thinking';
-      busy = false; send.disabled = false; input.focus();
+      busy = false; syncControls(); input.focus();
     }
   }
 
@@ -247,8 +259,24 @@
   $('close-modal').onclick = () => $('modal').classList.add('hidden');
   $('modal').onclick = (e) => {if(e.target === $('modal')) $('modal').classList.add('hidden');};
   async function checkHealth() {
-    try {const h=await (await fetch('/api/health')).json(); $('pulse').classList.toggle('online',h.ollama.ok); $('brain-status').textContent=h.ollama.ok?'Local brain online':'Ollama not running'; $('model-status').textContent=h.ollama.ok?(h.ollama.models.slice(0,2).join(' · ') || 'Ollama ready'):'Start Ollama to chat';}
-    catch (_) {$('brain-status').textContent='Server unavailable';}
+    try {
+      const response = await fetch('/api/health');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const health = await response.json();
+      serverReachable = true;
+      modelReachable = Boolean(health.ollama?.ok);
+      $('pulse').classList.toggle('online', modelReachable);
+      $('brain-status').textContent = modelReachable ? 'Local brain online' : 'Ollama not running';
+      $('model-status').textContent = modelReachable
+        ? (health.ollama.models.slice(0, 2).join(' · ') || 'Ollama ready')
+        : 'Start Ollama to chat';
+    } catch (_) {
+      serverReachable = false; modelReachable = false;
+      $('pulse').classList.remove('online');
+      $('brain-status').textContent = 'Server unavailable';
+      $('model-status').textContent = 'Start MATE server to chat';
+    }
+    syncControls();
   }
   checkHealth(); setInterval(checkHealth,15000);
   fetch(`/api/history/${encodeURIComponent(sessionId)}`).then(r=>r.json()).then(d=>{
