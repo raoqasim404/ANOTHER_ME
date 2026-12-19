@@ -11,6 +11,10 @@ class Tool(ABC):
     parameters: ClassVar[dict[str, Any]] = {"type": "object", "properties": {}}
     needs_approval: bool = False
 
+    def requires_approval_for(self, arguments: dict[str, Any]) -> bool:
+        """Allow low-risk tools to request approval only for consequential arguments."""
+        return self.needs_approval
+
     @abstractmethod
     async def run(self, **kwargs: Any) -> str:
         """Execute the tool and return a string observation."""

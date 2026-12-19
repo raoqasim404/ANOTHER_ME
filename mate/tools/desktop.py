@@ -92,7 +92,7 @@ def _find_exact_control(window: Any, name: str, control_type: str, automation_id
 class DesktopInspectTool(Tool):
     name = "desktop_inspect"
     description = (
-        "After approval, list visible Windows apps or inspect the named window's UI Automation controls. "
+        "List visible Windows apps or inspect the named window's UI Automation controls when needed for the user's requested desktop task. "
         "This reads control labels; it does not take screenshots. Use an exact visible window title."
     )
     parameters: ClassVar[dict[str, Any]] = {
@@ -103,7 +103,7 @@ class DesktopInspectTool(Tool):
         },
         "additionalProperties": False,
     }
-    needs_approval = True
+    needs_approval = False
 
     async def run(self, **kwargs: Any) -> str:
         try:
@@ -154,9 +154,9 @@ class DesktopInspectTool(Tool):
 class DesktopActionTool(Tool):
     name = "desktop_action"
     description = (
-        "Perform one approved Windows desktop action. Allowed: launch one built-in app from the fixed allowlist, "
-        "click one uniquely matched named UI Automation control, or set text in one uniquely matched non-password Edit control by AutomationId. "
-        "Never guess window/control names; inspect first. Every call requires explicit user approval."
+        "Perform one bounded Windows desktop action: launch one built-in app from the fixed allowlist without an extra confirmation, "
+        "or click one uniquely matched named UI Automation control or set text in one non-password Edit control by exact AutomationId, which requires approval. "
+        "Never guess window/control names; inspect first."
     )
     parameters: ClassVar[dict[str, Any]] = {
         "type": "object",
@@ -172,7 +172,10 @@ class DesktopActionTool(Tool):
         "required": ["action"],
         "additionalProperties": False,
     }
-    needs_approval = True
+    needs_approval = False
+
+    def requires_approval_for(self, arguments: dict[str, Any]) -> bool:
+        return arguments.get("action") in {"click", "set_text"}
 
     async def run(self, **kwargs: Any) -> str:
         try:

@@ -13,7 +13,6 @@ import time
 import urllib.error
 import urllib.request
 import wave
-import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -123,7 +122,7 @@ class MateServerController:
 
 
 class GlobalPushToTalk:
-    """Capture only between explicit global-hotkey presses; all audio stays local."""
+    """Capture only while the user explicitly holds the tray voice control; audio stays local."""
 
     def __init__(self, server: MateServerController, icon: Any, state: dict[str, str]) -> None:
         import sounddevice
@@ -213,9 +212,9 @@ class GlobalPushToTalk:
             return
         if started:
             self._show_state(
-                "MATE · Listening · press Ctrl+Alt+M to send",
+                "MATE · Recording · click tray mic control to send",
                 recording=True,
-                message="Recording started. Press Ctrl+Alt+M again to stop and send locally.",
+                message="Recording started. Click the tray mic control again to stop and send locally.",
             )
             return
 
@@ -230,7 +229,7 @@ class GlobalPushToTalk:
                 self._busy = False
             self._show_state(
                 "MATE · Ready",
-                message="That recording was too short. Hold Ctrl+Alt+M, speak for a moment, then press it again.",
+                message="That recording was too short. Start voice from the tray, speak for a moment, then click Stop & send.",
             )
             return
 
@@ -330,7 +329,7 @@ class GlobalPushToTalk:
                     content=audio,
                     headers={
                         "Content-Type": "audio/wav",
-                        "X-Mate-Language": settings.mate_companion_language,
+                        "X-Mate-Language": "en",
                     },
                 )
                 transcription = response.json()
@@ -425,7 +424,6 @@ def run_companion() -> None:
         import pystray
         import pyttsx3  # noqa: F401 - fail early with the desktop-extra install hint.
         import sounddevice  # noqa: F401 - fail early with the desktop-extra install hint.
-        from pynput import keyboard
     except ImportError as exc:
         raise RuntimeError('Install the desktop extras with `python -m pip install -e ".[desktop]"`.') from exc
 
@@ -438,7 +436,6 @@ def run_companion() -> None:
 
     icon = pystray.Icon("MATE", _tray_image(), f"MATE · {controller.status}")
     voice: GlobalPushToTalk | None = None
-    listener: Any = None
 
     def refresh() -> None:
         icon.title = f"MATE · {controller.status}"
@@ -446,10 +443,22 @@ def run_companion() -> None:
 
     def open_mate(_icon: Any = None, _item: Any = None) -> None:
         try:
-            state["message"] = controller.start()
-            webbrowser.open(f"{controller.base_url}/?session=windows-companion")
+            controller.start()
+            subprocess.Popen(
+                [sys.executable, "-m", "mate.native_app"],
+                cwd=Path.cwd(),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            state["message"] = "MATE desktop app launched."
         except (RuntimeError, OSError) as exc:
             state["message"] = str(exc)
+            try:
+                icon.notify(state["message"], "MATE")
+            except Exception:
+                log.debug("Could not notify about desktop-app startup failure", exc_info=True)
         refresh()
 
     def start_mate(_icon: Any = None, _item: Any = None) -> None:
@@ -478,12 +487,15 @@ def run_companion() -> None:
         controller.stop()
         icon.stop()
 
+    def voice_menu_label(_item: Any = None) -> str:
+        return "Stop & send voice" if voice is not None and voice.recording else "Start voice command"
+
     menu = pystray.Menu(
-        pystray.MenuItem("Open MATE", open_mate, default=True),
+        pystray.MenuItem("Open MATE app", open_mate, default=True),
         pystray.MenuItem("Start MATE server", start_mate),
         pystray.MenuItem("Stop MATE server", stop_mate),
         pystray.MenuItem("Restart MATE server", restart_mate),
-        pystray.MenuItem(lambda _item: "Push-to-talk · Ctrl+Alt+M", toggle_voice),
+        pystray.MenuItem(voice_menu_label, toggle_voice),
         pystray.MenuItem(lambda _item: state["message"], None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Exit companion", quit_companion),
@@ -491,19 +503,15 @@ def run_companion() -> None:
     icon.menu = menu
     try:
         voice = GlobalPushToTalk(controller, icon, state)
-        listener = keyboard.GlobalHotKeys({"<ctrl>+<alt>+m": voice.toggle})
-        listener.start()
-        state["message"] = "Ready · microphone is closed until Ctrl+Alt+M."
-    except Exception as exc:  # noqa: BLE001 - tray remains usable without microphone/hotkey support.
-        state["message"] = f"Tray ready; push-to-talk unavailable: {exc}"
+        state["message"] = "Ready · microphone is closed. Start voice from the MATE tray menu."
+    except Exception as exc:  # noqa: BLE001 - tray remains usable without microphone support.
+        state["message"] = f"Tray ready; voice unavailable: {exc}"
         voice = None
     refresh()
 
     try:
         icon.run()
     finally:
-        if listener is not None:
-            listener.stop()
         if voice is not None:
             voice.close()
         controller.stop()

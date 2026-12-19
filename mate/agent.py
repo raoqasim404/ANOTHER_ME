@@ -147,6 +147,10 @@ class Agent:
         return len(expired)
 
     @staticmethod
+    def _requires_approval(tool: Any, tool_name: str, arguments: dict[str, Any]) -> bool:
+        return tool_name in settings.approval_tools or tool.requires_approval_for(arguments)
+
+    @staticmethod
     def _record_activity(
         session_id: str, event: str, tool_name: str = "", correlation_id: str = ""
     ) -> None:
@@ -265,7 +269,7 @@ class Agent:
 
             for call, call_id in normalized_calls:
                 tool = self.tools.get(call.name)
-                if tool is not None and (call.name in settings.approval_tools or tool.needs_approval):
+                if tool is not None and self._requires_approval(tool, call.name, call.arguments):
                     pending = self._create_approval(
                         call.name, call.arguments, session_id, messages, step + 1, call_id
                     )
@@ -303,7 +307,7 @@ class Agent:
             messages.append(Message("assistant", response.content, tool_calls=calls_json))
             for call, call_id in normalized_calls:
                 tool = self.tools.get(call.name)
-                if tool is not None and (call.name in settings.approval_tools or tool.needs_approval):
+                if tool is not None and self._requires_approval(tool, call.name, call.arguments):
                     pending = self._create_approval(
                         call.name, call.arguments, session_id, messages, step + 1, call_id, fast_mode
                     )

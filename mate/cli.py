@@ -45,6 +45,18 @@ def companion() -> None:
         raise typer.Exit(1) from exc
 
 
+@app.command("app")
+def desktop_app() -> None:
+    """Open MATE as a standalone Windows desktop window."""
+    try:
+        from mate.native_app import run_native_app
+
+        run_native_app()
+    except RuntimeError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(1) from exc
+
+
 @app.command()
 def chat() -> None:
     """Start a terminal chat with Mate."""

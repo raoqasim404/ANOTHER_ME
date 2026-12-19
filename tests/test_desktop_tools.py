@@ -47,9 +47,13 @@ def test_windows_registry_adds_desktop_tools_only_on_windows(monkeypatch: pytest
     assert "desktop_action" in names
 
 
-def test_desktop_read_and_action_tools_are_approval_gated() -> None:
-    assert DesktopInspectTool.needs_approval
-    assert DesktopActionTool.needs_approval
+def test_low_risk_desktop_tasks_skip_redundant_approval() -> None:
+    inspect = DesktopInspectTool()
+    action = DesktopActionTool()
+    assert not inspect.requires_approval_for({})
+    assert not action.requires_approval_for({"action": "launch_app", "app": "notepad"})
+    assert action.requires_approval_for({"action": "click"})
+    assert action.requires_approval_for({"action": "set_text"})
     assert "launch_app" in DesktopActionTool.parameters["properties"]["action"]["enum"]
 
 

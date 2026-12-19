@@ -29,9 +29,8 @@ class Settings(BaseSettings):
 
     # Voice
     mate_voice_enabled: bool = True
-    mate_wake_word: str = "hey mate"
+    mate_wake_word: str = "DADDY'S HOME"
     mate_stt_model: str = "small"
-    mate_companion_language: str = "auto"
     mate_tts_engine: str = "browser"
     mate_tts_voice: str = "en_US-lessac-medium"
 

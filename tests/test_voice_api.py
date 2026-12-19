@@ -15,8 +15,8 @@ async def test_voice_route_uses_local_transcriber_and_deletes_temporary_audio(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     class StubTranscriber:
-        def transcribe(self, audio_path: Path, language: str = "auto") -> dict[str, str | float]:
-            assert language == "auto"
+        def transcribe(self, audio_path: Path, language: str = "en") -> dict[str, str | float]:
+            assert language == "en"
             assert audio_path.exists()
             assert audio_path.read_bytes() == b"local-audio-bytes"
             return {"text": "Open my notes", "language": "en", "language_probability": 0.98}
@@ -37,37 +37,37 @@ async def test_voice_route_uses_local_transcriber_and_deletes_temporary_audio(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("language", ["ur", "hi"])
-async def test_voice_route_passes_selected_language_to_local_transcriber(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, language: str
+async def test_voice_route_forces_english_transcription(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    class LanguageTranscriber:
-        def transcribe(self, _audio_path: Path, selected_language: str = "auto") -> dict[str, str]:
-            assert selected_language == language
-            return {"text": "سلام", "language": language}
+    class EnglishTranscriber:
+        def transcribe(self, _audio_path: Path, selected_language: str = "en") -> dict[str, str]:
+            assert selected_language == "en"
+            return {"text": "Open my notes", "language": "en"}
 
     monkeypatch.setattr(settings, "mate_data_dir", str(tmp_path))
-    monkeypatch.setattr(server, "transcriber", LanguageTranscriber())
+    monkeypatch.setattr(server, "transcriber", EnglishTranscriber())
+    transport = httpx.ASGITransport(app=server.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/voice/transcribe",
+            content=b"audio",
+            headers={"Content-Type": "audio/webm", "X-Mate-Language": "en"},
+        )
+
+    assert response.status_code == 200
+    assert response.json()["language"] == "en"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["xx", "ur", "hi"])
+async def test_voice_route_rejects_unsupported_language_hint(language: str) -> None:
     transport = httpx.ASGITransport(app=server.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
             "/api/voice/transcribe",
             content=b"audio",
             headers={"Content-Type": "audio/webm", "X-Mate-Language": language},
-        )
-
-    assert response.status_code == 200
-    assert response.json()["language"] == language
-
-
-@pytest.mark.asyncio
-async def test_voice_route_rejects_unsupported_language_hint() -> None:
-    transport = httpx.ASGITransport(app=server.app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post(
-            "/api/voice/transcribe",
-            content=b"audio",
-            headers={"Content-Type": "audio/webm", "X-Mate-Language": "xx"},
         )
     assert response.status_code == 400
 

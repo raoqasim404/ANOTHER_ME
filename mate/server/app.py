@@ -91,9 +91,9 @@ async def transcribe_voice(request: Request) -> dict[str, Any]:
     """Transcribe short push-to-talk audio locally; raw audio is deleted afterwards."""
     if not settings.mate_voice_enabled:
         raise HTTPException(status_code=503, detail="Local voice input is disabled in MATE settings.")
-    language = request.headers.get("x-mate-language", "auto").strip().lower()
-    if language not in {"auto", "en", "hi", "ur", "pa"}:
-        raise HTTPException(status_code=400, detail="Choose Auto, English, Hindi, Urdu, or Punjabi for voice input.")
+    language = request.headers.get("x-mate-language", "en").strip().lower()
+    if language != "en":
+        raise HTTPException(status_code=400, detail="Voice input is English-only for now.")
     content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
     suffixes = {
         "audio/webm": ".webm",
