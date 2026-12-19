@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/
+credentials.json
+token.json
+*.log
+node_modules/
+dist/
+build/
+.DS_Store
+voices/
+MATE-private-test*.zip
+*.onnx
+*.onnx.json

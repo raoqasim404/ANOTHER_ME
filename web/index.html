@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#0a0e14" />
+  <title>MATE · Another Me</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/app.css?v=0.4.0" />
+  <link rel="stylesheet" href="/assets/mate.css?v=0.4.0" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">M</div><div><strong>MATE</strong><span>ANOTHER ME</span></div></div>
+      <div class="profile"><div class="avatar">RQ</div><div><strong>Rao Qasim</strong><span>Personal-agent prototype</span></div></div>
+      <div class="side-label">YOUR SPACE</div>
+      <button class="nav active" id="new-chat"><span class="nav-icon">＋</span> New conversation</button>
+      <button class="nav muted" id="memory-btn"><span class="nav-icon">◷</span> Memory &amp; history</button>
+      <div class="side-bottom">
+        <div class="status-card"><div class="status-top"><span class="pulse" id="pulse"></span><strong id="brain-status">Connecting to local brain</strong></div><p id="model-status">Ollama · private by default</p></div>
+        <div class="privacy"><span>◈</span> Local model · web search goes online</div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><span class="crumb">MATE</span><span class="slash">/</span><span>Workspace</span></div><div class="top-actions"><span class="local-pill"><i></i> LOCAL MODE</span><button class="icon-btn" id="memory-btn-top" title="View memories" aria-label="View memories">⌑</button></div></header>
+      <section class="chat" id="chat">
+        <div class="welcome" id="welcome">
+          <div class="eyebrow"><span class="spark">✳</span> PERSONAL AGENT · LOCAL PROTOTYPE</div>
+          <h1>Good to have you<br/><em>back, Rao.</em></h1>
+          <p>MATE is being built toward a digital counterpart for you. Right now it accepts text or push-to-talk commands, saves facts you explicitly choose, and acts only through a bounded set of tools. It is not autonomous or 24/7 yet.</p>
+          <div class="suggestions">
+            <button class="suggestion" data-prompt="Help me plan a great day. Ask what you need to know."><span>✦</span><div><b>Plan my day</b><small>Get focused on what matters</small></div><span class="arrow">↗</span></button>
+            <button class="suggestion" data-prompt="What can you do right now? Give me a practical overview based on your available tools."><span>⌘</span><div><b>Explore capabilities</b><small>See what we can build together</small></div><span class="arrow">↗</span></button>
+            <button class="suggestion" data-prompt="Remember that I prefer short, direct answers."><span>⌁</span><div><b>Save a preference</b><small>Store a fact you explicitly choose</small></div><span class="arrow">↗</span></button>
+          </div>
+        </div>
+        <div class="messages" id="messages"></div>
+        <div class="typing hidden" id="typing"><span></span><span></span><span></span><label>Mate is thinking</label></div>
+      </section>
+      <footer class="composer-wrap">
+        <div class="composer" id="composer">
+          <textarea id="input" rows="1" placeholder="Message Mate…" aria-label="Message Mate"></textarea>
+          <div class="composer-tools">
+            <div class="hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for new line</div>
+            <div class="voice-controls">
+              <label class="speak-toggle"><input id="speak-replies" type="checkbox" /> Speak replies</label>
+              <button class="voice-btn" id="voice-btn" type="button" aria-pressed="false" title="Record a command; audio is transcribed locally">🎙 Voice</button>
+              <button class="send" id="send" aria-label="Send message">↑</button>
+            </div>
+          </div>
+        </div>
+        <div class="disclaimer">Voice commands use local speech recognition when installed. Spoken replies use your browser’s selected voice; no voice clone is enabled.</div>
+      </footer>
+    </main>
+  </div>
+  <div class="modal hidden" id="modal"><div class="modal-panel"><div class="modal-head"><div><span class="eyebrow">LONG-TERM CONTEXT</span><h2>What Mate remembers</h2></div><button class="icon-btn" id="close-modal">×</button></div><div class="memory-list" id="memory-list"></div><div class="modal-foot">Stored locally in a SQLite database on this machine.</div></div></div>
+  <script src="/assets/app.js?v=0.4.0" defer></script>
+</body>
+</html>

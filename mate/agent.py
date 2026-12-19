@@ -1,0 +1,255 @@
+"""Bounded ReAct agent loop with explicit approval for consequential actions."""
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from dataclasses import dataclass, field
+from typing import Any
+
+from mate.brain import Brain, Message
+from mate.config import settings
+from mate.memory.store import store
+from mate.personality import system_prompt
+from mate.tools.registry import Registry, build_default_registry
+
+log = logging.getLogger(__name__)
+MAX_TOOL_STEPS = 6
+_REMEMBER_RE = re.compile(r"^\s*(?:please\s+)?remember\s+that\s+(.+?)\s*[.!?]*\s*$", re.IGNORECASE)
+_MEMORY_QUESTION_RE = re.compile(
+    r"\b(?:what\s+(?:do|did|have)\s+you\s+(?:know|remember|learn(?:ed|t)?)|"
+    r"tell\s+me\s+what\s+you\s+(?:know|remember|learn(?:ed|t)?))\b",
+    re.IGNORECASE,
+)
+
+
+def _explicit_memory_fact(text: str) -> str | None:
+    match = _REMEMBER_RE.match(text)
+    return match.group(1).strip().rstrip(".!? ") if match else None
+
+
+def _is_memory_question(text: str) -> bool:
+    return bool(_MEMORY_QUESTION_RE.search(text)) and bool(
+        re.search(r"\b(me|my|about me|about myself)\b", text, re.IGNORECASE)
+    )
+
+
+def _memory_answer() -> str:
+    facts = store.recent_facts(limit=20)
+    if not facts:
+        return (
+            "I don't have any saved memories yet. This profile is configured with the name "
+            f"{settings.mate_user_name}, but that's setup information, not a saved memory. "
+            'To save a preference, say: "Remember that I prefer short answers."'
+        )
+    lines = [f"- [{fact['category']}] {fact['fact']}" for fact in facts]
+    return "Here are the saved memories I can verify:\n" + "\n".join(lines)
+
+
+def _remember_reply(user_text: str) -> str | None:
+    fact = _explicit_memory_fact(user_text)
+    if not fact:
+        return None
+    category = "preference" if re.search(r"\b(prefer|like|dislike|avoid)\b", fact, re.IGNORECASE) else "general"
+    store.add_fact(fact, category)
+    return f"Saved to local memory under {category}: {fact}"
+
+
+def _context_memories(query: str) -> list[dict[str, Any]]:
+    """Always include saved preferences; add a small set of query-relevant facts."""
+    preferences = [
+        fact for fact in store.recent_facts(limit=100)
+        if fact["category"].casefold() == "preference"
+    ][:5]
+    relevant = store.recall(query, limit=8)
+    seen = {(fact["category"], fact["fact"]) for fact in preferences}
+    return preferences + [
+        fact for fact in relevant
+        if (fact["category"], fact["fact"]) not in seen
+    ][:8]
+
+
+def _add_memory_context(system: str, memories: list[dict[str, Any]]) -> str:
+    if not memories:
+        return system
+    memory_text = "\n".join(f"- [{item['category']}] {item['fact']}" for item in memories)
+    system += "\n\nVERIFIED SAVED MEMORY (user facts; follow relevant preferences):\n" + memory_text
+    preferences = " ".join(
+        item["fact"] for item in memories if item["category"].casefold() == "preference"
+    ).casefold()
+    if any(term in preferences for term in ("short", "concise", "brief", "direct")):
+        system += (
+            "\n\nSTYLE REQUIREMENT: The user prefers short, direct answers. For ordinary "
+            "explanations, keep the reply under about 90 words and use at most 4 compact "
+            "bullets. If more depth could help, offer to expand rather than giving a long "
+            "lecture. Only exceed this when the user explicitly asks for detail."
+        )
+    return system
+
+
+@dataclass
+class PendingApproval:
+    approval_id: str
+    tool_name: str
+    arguments: dict[str, Any]
+    session_id: str
+    messages: list[Message] = field(repr=False)
+    step: int = 0
+    tool_call_id: str = ""
+
+
+class Agent:
+    def __init__(self, brain: Brain | None = None, registry: Registry | None = None) -> None:
+        self.brain = brain or Brain()
+        self.tools = registry or build_default_registry()
+        self.pending: dict[str, PendingApproval] = {}
+
+    async def run(self, user_text: str, session_id: str = "default") -> dict[str, Any]:
+        user_text = user_text.strip()
+        if not user_text:
+            return {"reply": "I'm here. What do you need?", "pending_approval": None, "steps": 0}
+
+        store.add_message(session_id, "user", user_text)
+        memory_reply = _remember_reply(user_text)
+        if memory_reply is None and _is_memory_question(user_text):
+            memory_reply = _memory_answer()
+        if memory_reply is not None:
+            store.add_message(session_id, "assistant", memory_reply)
+            return {"reply": memory_reply, "pending_approval": None, "steps": 0, "memory": True}
+
+        history = store.history(session_id, limit=24)
+        recent_memories = _context_memories(user_text)
+        system = _add_memory_context(system_prompt(self.tools.names()), recent_memories)
+        messages = [Message("system", system)] + [Message(m["role"], m["content"]) for m in history]
+        return await self._continue(messages, session_id, 0)
+
+    async def run_stream(self, user_text: str, session_id: str = "default"):
+        """Stream assistant text and status events while retaining the tool loop."""
+        user_text = user_text.strip()
+        if not user_text:
+            yield {"type": "done", "reply": "I'm here. What do you need?", "steps": 0}
+            return
+
+        store.add_message(session_id, "user", user_text)
+        memory_reply = _remember_reply(user_text)
+        if memory_reply is None and _is_memory_question(user_text):
+            memory_reply = _memory_answer()
+        if memory_reply is not None:
+            store.add_message(session_id, "assistant", memory_reply)
+            yield {"type": "token", "token": memory_reply}
+            yield {"type": "done", "reply": memory_reply, "steps": 0, "memory": True}
+            return
+
+        history = store.history(session_id, limit=24)
+        memories = _context_memories(user_text)
+        system = _add_memory_context(system_prompt(self.tools.names()), memories)
+        messages = [Message("system", system)] + [Message(item["role"], item["content"]) for item in history]
+
+        for step in range(MAX_TOOL_STEPS):
+            result: dict[str, Any] | None = None
+            async for event in self.brain.stream_chat(messages, tools=self.tools.schemas()):
+                if event["type"] == "token":
+                    yield event
+                elif event["type"] == "result":
+                    result = event
+            if result is None:
+                raise RuntimeError("Local model stream ended without a result")
+
+            tool_calls = result["tool_calls"]
+            if not tool_calls:
+                reply = result["content"] or "I couldn't form a response just now. Try again?"
+                store.add_message(session_id, "assistant", reply)
+                yield {"type": "done", "reply": reply, "steps": step,
+                       "model": result["model"], "latency_ms": result["latency_ms"]}
+                return
+
+            normalized_calls = [(call, call.id or f"call_{uuid.uuid4().hex}") for call in tool_calls]
+            call_schemas = [
+                {"id": call_id, "type": "function", "function": {"name": call.name, "arguments": call.arguments}}
+                for call, call_id in normalized_calls
+            ]
+            messages.append(Message("assistant", result["content"], tool_calls=call_schemas))
+
+            for call, call_id in normalized_calls:
+                tool = self.tools.get(call.name)
+                if tool is None:
+                    observation = f"ERROR: tool '{call.name}' is not registered. Available: {', '.join(self.tools.names())}"
+                elif call.name in settings.approval_tools or tool.needs_approval:
+                    approval_id = uuid.uuid4().hex[:12]
+                    self.pending[approval_id] = PendingApproval(
+                        approval_id, call.name, call.arguments, session_id,
+                        messages, step + 1, call_id,
+                    )
+                    yield {
+                        "type": "approval",
+                        "approval": {"id": approval_id, "tool": call.name, "arguments": call.arguments},
+                    }
+                    return
+                else:
+                    yield {"type": "status", "message": f"Using {call.name}…"}
+                    try:
+                        observation = await tool.run(**call.arguments)
+                    except Exception as exc:
+                        log.exception("Tool %s failed", call.name)
+                        observation = f"ERROR: {type(exc).__name__}: {exc}"
+                messages.append(Message("tool", observation, tool_call_id=call_id, name=call.name))
+
+        reply = "I hit my safe tool-step limit before finishing. Tell me what to prioritize and I'll continue."
+        store.add_message(session_id, "assistant", reply)
+        yield {"type": "done", "reply": reply, "steps": MAX_TOOL_STEPS}
+
+    async def _continue(self, messages: list[Message], session_id: str, start_step: int) -> dict[str, Any]:
+        for step in range(start_step, MAX_TOOL_STEPS):
+            response = await self.brain.chat(messages, tools=self.tools.schemas())
+            if not response.tool_calls:
+                reply = response.content or "I couldn't form a response just now. Try again?"
+                store.add_message(session_id, "assistant", reply)
+                return {"reply": reply, "pending_approval": None, "steps": step, "model": response.model, "latency_ms": response.latency_ms}
+
+            normalized_calls = [(call, call.id or f"call_{uuid.uuid4().hex}") for call in response.tool_calls]
+            calls_json = [
+                {"id": call_id, "type": "function", "function": {"name": call.name, "arguments": call.arguments}}
+                for call, call_id in normalized_calls
+            ]
+            messages.append(Message("assistant", response.content, tool_calls=calls_json))
+            for call, call_id in normalized_calls:
+                tool = self.tools.get(call.name)
+                if tool is None:
+                    observation = f"ERROR: tool '{call.name}' is not registered. Available: {', '.join(self.tools.names())}"
+                elif call.name in settings.approval_tools or tool.needs_approval:
+                    approval_id = uuid.uuid4().hex[:12]
+                    self.pending[approval_id] = PendingApproval(approval_id, call.name, call.arguments, session_id, messages, step + 1, call_id)
+                    prompt = f"Mate wants approval to run {call.name} with arguments:\n{json.dumps(call.arguments, indent=2)}"
+                    return {"reply": prompt, "pending_approval": {"id": approval_id, "tool": call.name, "arguments": call.arguments}, "steps": step + 1}
+                else:
+                    try:
+                        observation = await tool.run(**call.arguments)
+                    except Exception as e:
+                        log.exception("Tool %s failed", call.name)
+                        observation = f"ERROR: {type(e).__name__}: {e}"
+                messages.append(Message("tool", observation, tool_call_id=call_id, name=call.name))
+
+        reply = "I hit my safe tool-step limit before finishing. Tell me what to prioritize and I'll continue."
+        store.add_message(session_id, "assistant", reply)
+        return {"reply": reply, "pending_approval": None, "steps": MAX_TOOL_STEPS}
+
+    async def approve(self, approval_id: str) -> dict[str, Any]:
+        pending = self.pending.pop(approval_id, None)
+        if pending is None:
+            return {"ok": False, "message": "Approval not found or already resolved."}
+        tool = self.tools.get(pending.tool_name)
+        if tool is None:
+            return {"ok": False, "message": "Tool is no longer available."}
+        try:
+            result = await tool.run(**pending.arguments)
+        except Exception as e:  # noqa: BLE001
+            result = f"ERROR: {type(e).__name__}: {e}"
+        pending.messages.append(Message("tool", result, tool_call_id=pending.tool_call_id, name=pending.tool_name))
+        # Continue the original request with the actual tool result, rather than
+        # leaving an orphaned tool message or making the user manually restart.
+        continuation = await self._continue(pending.messages, pending.session_id, pending.step)
+        return {"ok": True, "tool": pending.tool_name, "result": result, "continuation": continuation}
+
+    def reject(self, approval_id: str) -> bool:
+        return self.pending.pop(approval_id, None) is not None
