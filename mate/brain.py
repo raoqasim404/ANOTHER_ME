@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from typing import Any
@@ -60,6 +61,25 @@ class Brain:
         self.client = httpx.AsyncClient(timeout=300.0)
         self._primary = settings.mate_primary_model
         self._fast = settings.mate_fast_model
+        self._model_tags: set[str] | None = None
+        self._model_tags_checked_at = 0.0
+
+    async def _available_models(self) -> set[str] | None:
+        """Cache local model tags briefly so voice can pick a fast model without failing cold."""
+        now = time.monotonic()
+        if self._model_tags is not None and now - self._model_tags_checked_at < 60:
+            return self._model_tags
+        try:
+            response = await self.client.get(f"{settings.ollama_host}/api/tags", timeout=2.0)
+            response.raise_for_status()
+            self._model_tags = {
+                model.get("name", "") for model in response.json().get("models", [])
+            }
+            self._model_tags_checked_at = now
+            return self._model_tags
+        except Exception as exc:  # noqa: BLE001 - chat itself will surface server errors.
+            log.debug("Could not list installed Ollama models before routing: %s", exc)
+            return None
 
     async def health(self) -> dict:
         """Check Ollama + models available."""
@@ -83,12 +103,20 @@ class Brain:
 
         t0 = time.time()
         chosen = model or (self._fast if fast else self._primary)
+        if fast and model is None:
+            installed = await self._available_models()
+            if installed is not None and chosen not in installed and f"{chosen}:latest" not in installed:
+                log.warning("Fast model %s is not installed; using %s for this request", chosen, self._primary)
+                chosen = self._primary
         payload: dict[str, Any] = {
             "model": chosen,
             "messages": [m.as_dict() for m in messages],
             "stream": False,
-            "think": settings.mate_think,
-            "options": {"num_ctx": settings.mate_num_ctx, "temperature": 0.7},
+            "think": False if fast else settings.mate_think,
+            "options": {
+                "num_ctx": min(settings.mate_num_ctx, 4096) if fast else settings.mate_num_ctx,
+                "temperature": 0.7,
+            },
         }
         if tools:
             payload["tools"] = tools

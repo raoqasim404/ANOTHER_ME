@@ -56,6 +56,7 @@ def test_companion_requires_matching_approval_before_action(
     reply = _voice_controller()._chat_and_approve(client, "List my project files")  # type: ignore[arg-type]
 
     assert reply == "Directory listed"
+    assert client.calls[0][1]["fast_mode"] is True
     assert seen == [(approval, "List my project files")]
     assert client.calls[-1] == (
         "http://127.0.0.1:8000/api/approve",

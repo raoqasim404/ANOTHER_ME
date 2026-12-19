@@ -39,6 +39,7 @@ WEB_ROOT = Path(__file__).resolve().parents[2] / "web"
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
     session_id: str = Field(default="default", min_length=1, max_length=100)
+    fast_mode: bool = False
 
 
 class ApprovalRequest(BaseModel):
@@ -61,7 +62,7 @@ async def history(session_id: str) -> dict[str, Any]:
 @app.post("/api/chat")
 async def chat(body: ChatRequest) -> dict[str, Any]:
     try:
-        return await agent.run(body.message, body.session_id)
+        return await agent.run(body.message, body.session_id, fast_mode=body.fast_mode)
     except Exception as e:
         log.exception("Chat failed")
         raise HTTPException(status_code=503, detail=str(e)) from e

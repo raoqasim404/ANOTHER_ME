@@ -126,6 +126,7 @@ class PendingApproval:
     step: int = 0
     tool_call_id: str = ""
     expires_at: float = 0.0
+    fast_mode: bool = False
 
 
 class Agent:
@@ -176,18 +177,20 @@ class Agent:
 
     def _create_approval(
         self, tool_name: str, arguments: dict[str, Any], session_id: str,
-        messages: list[Message], step: int, tool_call_id: str,
+        messages: list[Message], step: int, tool_call_id: str, fast_mode: bool = False,
     ) -> PendingApproval:
         approval_id = uuid.uuid4().hex[:12]
         pending = PendingApproval(
             approval_id, tool_name, arguments, session_id, messages, step, tool_call_id,
-            time.time() + APPROVAL_TTL_SECONDS,
+            time.time() + APPROVAL_TTL_SECONDS, fast_mode,
         )
         self.pending[approval_id] = pending
         self._record_activity(session_id, "approval_requested", tool_name, approval_id)
         return pending
 
-    async def run(self, user_text: str, session_id: str = "default") -> dict[str, Any]:
+    async def run(
+        self, user_text: str, session_id: str = "default", *, fast_mode: bool = False
+    ) -> dict[str, Any]:
         self.expire_pending()
         user_text = user_text.strip()
         if not user_text:
@@ -201,11 +204,16 @@ class Agent:
             store.add_message(session_id, "assistant", memory_reply)
             return {"reply": memory_reply, "pending_approval": None, "steps": 0, "memory": True}
 
-        history = store.history(session_id, limit=24)
+        history = store.history(session_id, limit=8 if fast_mode else 24)
         recent_memories = _context_memories(user_text)
         system = _add_memory_context(system_prompt(self.tools.names()), recent_memories)
+        if fast_mode:
+            system += (
+                "\n\nVOICE SPEED MODE: Answer in one or two concise spoken sentences. "
+                "Avoid long preambles and do not add analysis unless the user asks."
+            )
         messages = [Message("system", system)] + [Message(m["role"], m["content"]) for m in history]
-        return await self._continue(messages, session_id, 0)
+        return await self._continue(messages, session_id, 0, fast_mode=fast_mode)
 
     async def run_stream(self, user_text: str, session_id: str = "default"):
         """Stream assistant text and status events while retaining the tool loop."""
@@ -277,9 +285,11 @@ class Agent:
         store.add_message(session_id, "assistant", reply)
         yield {"type": "done", "reply": reply, "steps": MAX_TOOL_STEPS}
 
-    async def _continue(self, messages: list[Message], session_id: str, start_step: int) -> dict[str, Any]:
+    async def _continue(
+        self, messages: list[Message], session_id: str, start_step: int, *, fast_mode: bool = False
+    ) -> dict[str, Any]:
         for step in range(start_step, MAX_TOOL_STEPS):
-            response = await self.brain.chat(messages, tools=self.tools.schemas())
+            response = await self.brain.chat(messages, tools=self.tools.schemas(), fast=fast_mode)
             if not response.tool_calls:
                 reply = response.content or "I couldn't form a response just now. Try again?"
                 store.add_message(session_id, "assistant", reply)
@@ -295,7 +305,7 @@ class Agent:
                 tool = self.tools.get(call.name)
                 if tool is not None and (call.name in settings.approval_tools or tool.needs_approval):
                     pending = self._create_approval(
-                        call.name, call.arguments, session_id, messages, step + 1, call_id
+                        call.name, call.arguments, session_id, messages, step + 1, call_id, fast_mode
                     )
                     prompt = f"Mate wants approval to run {call.name} with arguments:\n{json.dumps(call.arguments, indent=2)}"
                     return {
@@ -327,7 +337,9 @@ class Agent:
         pending.messages.append(Message("tool", result, tool_call_id=pending.tool_call_id, name=pending.tool_name))
         # Continue the original request with the actual tool result, rather than
         # leaving an orphaned tool message or making the user manually restart.
-        continuation = await self._continue(pending.messages, pending.session_id, pending.step)
+        continuation = await self._continue(
+            pending.messages, pending.session_id, pending.step, fast_mode=pending.fast_mode
+        )
         return {"ok": True, "tool": pending.tool_name, "result": result, "continuation": continuation}
 
     def reject(self, approval_id: str) -> bool:

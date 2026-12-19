@@ -281,11 +281,12 @@ class GlobalPushToTalk:
     def _chat_and_approve(self, client: httpx.Client, transcript: str) -> str:
         response = client.post(
             f"{self.server.base_url}/api/chat",
-            json={"message": transcript, "session_id": self.session_id},
+            json={"message": transcript, "session_id": self.session_id, "fast_mode": True},
         )
         result = response.json()
         if not response.is_success:
             raise RuntimeError(result.get("detail", f"Chat failed ({response.status_code})."))
+        self._last_chat_model = str(result.get("model") or "")
 
         for _ in range(4):
             pending = result.get("pending_approval")
@@ -309,6 +310,8 @@ class GlobalPushToTalk:
                     or "Approval expired or could not be completed."
                 )
             result = approval_result.get("continuation") or {}
+            if result.get("model"):
+                self._last_chat_model = str(result["model"])
         pending = result.get("pending_approval")
         if pending:
             client.post(
@@ -320,6 +323,7 @@ class GlobalPushToTalk:
     def _process_clip(self, frames: list[bytes], sample_rate: int) -> None:
         try:
             audio = self._wav_bytes(frames, sample_rate)
+            transcription_started = time.monotonic()
             with httpx.Client(timeout=900) as client:
                 response = client.post(
                     f"{self.server.base_url}/api/voice/transcribe",
@@ -332,6 +336,7 @@ class GlobalPushToTalk:
                 transcription = response.json()
                 if not response.is_success:
                     raise RuntimeError(transcription.get("detail", "Local transcription failed."))
+                transcription_seconds = time.monotonic() - transcription_started
                 transcript = str(transcription.get("text", "")).strip()
                 if not transcript:
                     raise RuntimeError("No speech was recognized. Check the selected microphone and try a longer, clearer clip.")
@@ -340,18 +345,25 @@ class GlobalPushToTalk:
                     "MATE · Thinking…",
                     message=f'I heard: “{transcript_preview}” · sending text to your local MATE.',
                 )
+                agent_started = time.monotonic()
                 reply = self._chat_and_approve(client, transcript)
+                agent_seconds = time.monotonic() - agent_started
             speech_error = ""
             try:
                 self._speak(reply, str(transcription.get("language") or ""))
             except Exception as exc:
                 speech_error = f" Speech output unavailable: {exc}"
                 log.exception("Windows speech output failed")
-            reply_preview = reply[:180] + ("…" if len(reply) > 180 else "")
+            reply_preview = reply[:140] + ("…" if len(reply) > 140 else "")
             spoken = "Reply spoken" if not speech_error else "Reply ready"
+            model = getattr(self, "_last_chat_model", "")
+            model_note = ""
+            if model and model != settings.mate_fast_model:
+                model_note = f" Fast model missing; run: ollama pull {settings.mate_fast_model}."
+            timing = f"Speech {transcription_seconds:.1f}s · MATE {agent_seconds:.1f}s."
             self._show_state(
                 "MATE · Ready",
-                message=f'{spoken}: “{reply_preview}”{speech_error} Open MATE to see the full reply.',
+                message=f'{spoken}: “{reply_preview}” {timing}{model_note}{speech_error} Open MATE for full reply.',
             )
         except Exception as exc:
             log.exception("Companion voice command failed")

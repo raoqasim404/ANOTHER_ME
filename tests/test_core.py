@@ -56,9 +56,11 @@ class FakeApprovalTool(Tool):
 class FakeBrain:
     def __init__(self) -> None:
         self.calls = 0
+        self.fast_modes: list[bool] = []
 
     async def chat(self, messages, tools=None, fast=False, model=None):
         self.calls += 1
+        self.fast_modes.append(fast)
         if self.calls == 1:
             return BrainResponse("", [ToolCall("publish_preview", {"text": "hello"})], "fake")
         return BrainResponse("The preview is published.", [], "fake")
@@ -81,6 +83,22 @@ async def test_external_action_waits_for_approval_then_continues() -> None:
     assert completed["continuation"]["reply"] == "The preview is published."
     assert brain.calls == 2
     assert not agent.pending
+
+
+@pytest.mark.asyncio
+async def test_fast_voice_mode_persists_across_approval_continuation() -> None:
+    registry = Registry()
+    registry.register(FakeApprovalTool())
+    brain = FakeBrain()
+    agent = Agent(brain=brain, registry=registry)
+
+    response = await agent.run("Publish a preview", session_id="fast-voice-test", fast_mode=True)
+
+    assert response["pending_approval"] is not None
+    pending = agent.pending[response["pending_approval"]["id"]]
+    assert pending.fast_mode is True
+    await agent.approve(pending.approval_id)
+    assert brain.fast_modes == [True, True]
 
 
 @pytest.mark.asyncio
