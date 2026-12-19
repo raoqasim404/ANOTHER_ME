@@ -146,7 +146,9 @@
 
   function addApproval(bubble, pending) {
     const box = document.createElement('div'); box.className = 'approval';
-    const prompt = document.createElement('p'); prompt.textContent = 'This action needs your approval.';
+    const prompt = document.createElement('p');
+    const expiry = pending.expires_at ? new Date(pending.expires_at * 1000).toLocaleTimeString() : '';
+    prompt.textContent = `Review the exact action before approving.${expiry ? ` This approval expires at ${expiry}.` : ''}`;
     const detail = document.createElement('pre'); detail.textContent = `${pending.tool}\n${JSON.stringify(pending.arguments, null, 2)}`;
     const yes = document.createElement('button'); yes.textContent = 'Approve action'; yes.onclick = () => resolveApproval(pending.id, true, box);
     const no = document.createElement('button'); no.className = 'reject'; no.textContent = 'Reject'; no.onclick = () => resolveApproval(pending.id, false, box);
@@ -259,6 +261,7 @@
 
   async function resolveApproval(id, approve, box) {
     const route = approve ? '/api/approve' : '/api/reject';
+    const buttons = [...box.querySelectorAll('button')]; buttons.forEach(button => {button.disabled = true;});
     try {
       const res = await fetch(route, {
         method: 'POST',
@@ -266,11 +269,16 @@
         body: JSON.stringify({approval_id: id}),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      if (data.ok === false) throw new Error(data.message || 'Approval could not be completed.');
       const p = document.createElement('p');
-      p.textContent = approve ? `Approved · ${data.tool || 'action'} executed.` : 'Rejected · action was not run.';
+      p.textContent = approve ? `Approved · ${data.tool || 'action'} was attempted.` : 'Rejected · action was not run.';
       box.replaceChildren(p);
       if (approve && data.continuation?.reply) addMessage('assistant', data.continuation.reply, data.continuation.pending_approval);
-    } catch (_) { box.textContent = 'Could not resolve approval. Please try again.'; }
+    } catch (err) {
+      const p = document.createElement('p'); p.textContent = `Approval not completed: ${err.message}`;
+      box.replaceChildren(p);
+    }
   }
 
   $('send').addEventListener('click', () => sendText());
@@ -282,8 +290,18 @@
     localStorage.removeItem('mate-session');
     const url = new URL(location.href); url.searchParams.delete('session'); location.assign(url);
   };
-  async function openMemories() {
-    $('modal').classList.remove('hidden'); const list = $('memory-list'); list.textContent = 'Loading…';
+  function selectDataTab(tab) {
+    const showingActivity = tab === 'activity';
+    $('memories-tab').classList.toggle('active', !showingActivity);
+    $('activity-tab').classList.toggle('active', showingActivity);
+    $('data-title').textContent = showingActivity ? 'Recent actions' : 'What Mate remembers';
+    $('data-foot').textContent = showingActivity
+      ? 'Only tool names and approval outcomes are kept here; prompts, arguments, and results are not logged.'
+      : "Saved locally in MATE's SQLite database.";
+    if (showingActivity) void loadActivity(); else void loadMemories();
+  }
+  async function loadMemories() {
+    const list = $('memory-list'); list.textContent = 'Loading…';
     try {
       const response = await fetch('/api/memories');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -292,6 +310,35 @@
       data.facts.forEach((f) => {const item=document.createElement('div');item.className='memory-item';const p=document.createElement('p');p.textContent=f.fact;const small=document.createElement('small');small.textContent=`${f.category} · ${new Date(f.created_at).toLocaleDateString()}`;item.append(p,small);list.append(item);});
     } catch (_) {list.textContent='Could not load memories.';}
   }
+  async function loadActivity() {
+    const list = $('memory-list'); list.textContent = 'Loading…';
+    try {
+      const response = await fetch(`/api/activity/${encodeURIComponent(sessionId)}`);
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data = await response.json(); list.replaceChildren();
+      if (!data.events.length) {list.textContent='No tool or approval activity in this conversation yet.'; return;}
+      const labels = {
+        approval_requested: 'Approval requested', approval_approved: 'Approval granted',
+        approval_rejected: 'Approval rejected', approval_expired: 'Approval expired',
+        tool_started: 'Action started', tool_succeeded: 'Action completed', tool_failed: 'Action failed',
+      };
+      data.events.slice().reverse().forEach((event) => {
+        const item = document.createElement('div'); item.className = 'memory-item';
+        const p = document.createElement('p');
+        p.textContent = `${labels[event.event] || 'Activity'}${event.tool_name ? ` · ${event.tool_name}` : ''}`;
+        const small = document.createElement('small');
+        const when = new Date(event.created_at);
+        small.textContent = Number.isNaN(when.getTime()) ? 'Local activity' : when.toLocaleString();
+        item.append(p, small); list.append(item);
+      });
+    } catch (_) {list.textContent='Could not load recent actions.';}
+  }
+  function openMemories() {
+    $('modal').classList.remove('hidden');
+    selectDataTab('memories');
+  }
+  $('memories-tab').onclick = () => selectDataTab('memories');
+  $('activity-tab').onclick = () => selectDataTab('activity');
   $('memory-btn').onclick = openMemories;
   $('memory-btn-top').onclick = openMemories;
   $('close-modal').onclick = () => $('modal').classList.add('hidden');

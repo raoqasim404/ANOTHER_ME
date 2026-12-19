@@ -45,7 +45,11 @@ class FakeApprovalTool(Tool):
     needs_approval = True
     parameters: ClassVar[dict[str, Any]] = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
 
+    def __init__(self) -> None:
+        self.calls = 0
+
     async def run(self, **kwargs):
+        self.calls += 1
         return f"Published preview: {kwargs['text']}"
 
 
@@ -77,3 +81,63 @@ async def test_external_action_waits_for_approval_then_continues() -> None:
     assert completed["continuation"]["reply"] == "The preview is published."
     assert brain.calls == 2
     assert not agent.pending
+
+
+@pytest.mark.asyncio
+async def test_approval_expiry_fails_closed_and_is_audited(monkeypatch: pytest.MonkeyPatch) -> None:
+    registry = Registry()
+    registry.register(FakeApprovalTool())
+    agent = Agent(brain=FakeBrain(), registry=registry)
+    events: list[tuple[str, str, str, str]] = []
+    monkeypatch.setattr(
+        "mate.agent.store.add_activity",
+        lambda session, event, tool="", correlation="": events.append((session, event, tool, correlation)),
+    )
+
+    response = await agent.run("Publish a preview", session_id="expiry-test")
+    approval = response["pending_approval"]
+    monkeypatch.setattr("mate.agent.time.time", lambda: approval["expires_at"] + 1)
+
+    result = await agent.approve(approval["id"])
+
+    assert result["ok"] is False
+    assert "expired" in result["message"]
+    assert not agent.pending
+    assert [event[1] for event in events] == ["approval_requested", "approval_expired"]
+    assert all(event[0] == "expiry-test" for event in events)
+
+
+@pytest.mark.asyncio
+async def test_rejection_is_audited_and_never_runs_the_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    registry = Registry()
+    tool = FakeApprovalTool()
+    registry.register(tool)
+    agent = Agent(brain=FakeBrain(), registry=registry)
+    events: list[str] = []
+    monkeypatch.setattr(
+        "mate.agent.store.add_activity",
+        lambda _session, event, _tool="", _correlation="": events.append(event),
+    )
+    response = await agent.run("Publish a preview", session_id="reject-test")
+    approval_id = response["pending_approval"]["id"]
+
+    assert agent.reject(approval_id)
+    assert not agent.reject(approval_id)
+    assert tool.calls == 0
+    assert events == ["approval_requested", "approval_rejected"]
+
+
+def test_activity_store_persists_only_bounded_metadata(tmp_path: Path) -> None:
+    memory = MemoryStore(tmp_path / "activity.db")
+    memory.add_activity("session-one", "tool_started", "shell", "approval-1")
+    memory.add_activity("session-two", "tool_succeeded", "web_search", "")
+
+    events = memory.recent_activity("session-one")
+
+    assert len(events) == 1
+    assert events[0]["event"] == "tool_started"
+    assert events[0]["tool_name"] == "shell"
+    assert "arguments" not in events[0]
+    assert memory.recent_activity("session-two")[0]["tool_name"] == "web_search"
+    with pytest.raises(ValueError, match="Unsupported activity"):
+        memory.add_activity("session-one", "raw_prompt", "", "")

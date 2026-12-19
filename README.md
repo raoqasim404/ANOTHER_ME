@@ -11,7 +11,8 @@
 - **Bounded agent loop:** tool calling with a six-step ceiling, errors returned to the model, and no unrestricted autonomous loop.
 - **Persistent memory:** SQLite facts and conversation history with local full-text search. MATE seeds the owner-approved project vision once on startup so it can state this project goal accurately; it does not invent personal biography. You can inspect memory from the UI.
 - **Starter tools:** web search/fetch, browser page text extraction, workspace file read/list/write, machine info, GitHub read operations, and explicit memory store/recall. With the Windows desktop extra, MATE can inspect named UI Automation controls, launch four allowlisted apps, click uniquely matched controls, and set text in non-password Edit fields only by exact AutomationId; every desktop read/action requires approval.
-- **Approval before execution:** shell commands and file writes pause for your approval. The approval screen shows the arguments; rejecting means the action does not run.
+- **Reviewable activity:** tool starts/completions/failures and approval outcomes are recorded locally per conversation. The activity view stores only event type and tool name—not prompts, arguments, or results. Pending approvals expire after 10 minutes, are single-use, and are not restored after a server restart.
+- **Approval before execution:** shell commands and file writes pause for your approval. The approval screen shows the exact arguments and expiry; rejecting or letting the approval expire means the action does not run.
 - **Local-only by default:** server binds to loopback. Do not expose it to your LAN or the internet without adding authentication and transport security.
 
 ## Your laptop and model choice

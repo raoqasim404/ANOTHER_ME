@@ -11,7 +11,7 @@ A convincing “another me” is a measured system, not an unlimited agent loop.
 
 ## Phase 1 — dependable daily assistant
 
-- Add a task/activity ledger, durable approvals, cancellation, tool timeouts, retries with budgets, and structured audit records.
+- **First activity-ledger increment (this branch):** persist per-conversation tool start/completion/failure and approval requested/approved/rejected/expired events. The log intentionally excludes prompts, tool arguments, and results. Approval tokens are single-use, expire after ten minutes, and are not revived after a restart. Remaining: task-level status, cancellation, safe tool timeouts/retry budgets, and export/retention controls for activity.
 - Add evaluation fixtures for tool selection, memory retrieval, prompt injection, refusal, recovery from errors, and latency on this exact laptop.
 - Add encrypted-at-rest memory option, export/delete controls, retention settings, and user-editable identity/preferences.
 - Voice-quality iteration (this branch): use the multilingual `small` Whisper model, choose Auto/English/Hindi/Urdu/Punjabi hints, enable browser noise suppression/automatic gain control, avoid the aggressive VAD gate that can drop quiet speech, and let Rao select installed reply voices and speech speed. The small model downloads separately on first use and may take longer on CPU; this remains push-to-talk, not always listening.

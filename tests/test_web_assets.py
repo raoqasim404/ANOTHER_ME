@@ -12,11 +12,18 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         page = await client.get("/")
         script = await client.get("/assets/app.js")
+        activity = await client.get("/api/activity/web-ui-test")
+        invalid_activity = await client.get("/api/activity/not%20a%20session")
 
+    assert activity.status_code == 200
+    assert activity.json() == {"events": []}
+    assert invalid_activity.status_code == 400
     assert page.status_code == 200
     assert '<button class="nav muted" id="memory-btn">' in page.text
     assert 'id="memory-btn-top"' in page.text
-    assert 'src="/assets/app.js?v=0.7.0"' in page.text
+    assert 'src="/assets/app.js?v=0.8.0"' in page.text
+    assert 'id="activity-tab"' in page.text
+    assert "loadActivity" in script.text
     assert "PERSONAL AGENT · LOCAL PROTOTYPE" in page.text
     assert "YOUR DIGITAL TWIN, ONLINE" not in page.text
     assert script.status_code == 200

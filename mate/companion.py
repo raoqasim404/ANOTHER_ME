@@ -248,12 +248,17 @@ class GlobalPushToTalk:
         arguments = json.dumps(pending.get("arguments", {}), ensure_ascii=False, indent=2)
         if len(arguments) > 1800 or len(transcript) > 500:
             return False
+        expires_at = pending.get("expires_at")
+        expiry_note = (
+            time.strftime("\n\nThis approval expires at %H:%M local time.", time.localtime(expires_at))
+            if isinstance(expires_at, (int, float)) else ""
+        )
         message = (
             "MATE heard this request:\n"
             f"{transcript}\n\n"
             "It wants permission to run this exact action:\n\n"
             f"Tool: {pending.get('tool', 'unknown')}\n"
-            f"Arguments:\n{arguments}\n\n"
+            f"Arguments:\n{arguments}{expiry_note}\n\n"
             "Choose Yes only if you understand and approve this exact action."
         )
         response = ctypes.windll.user32.MessageBoxW(
@@ -285,8 +290,12 @@ class GlobalPushToTalk:
                 json={"approval_id": pending["id"]},
             )
             approval_result = approved.json()
-            if not approved.is_success:
-                raise RuntimeError(approval_result.get("detail", "Approval failed."))
+            if not approved.is_success or approval_result.get("ok") is False:
+                raise RuntimeError(
+                    approval_result.get("detail")
+                    or approval_result.get("message")
+                    or "Approval expired or could not be completed."
+                )
             result = approval_result.get("continuation") or {}
         pending = result.get("pending_approval")
         if pending:

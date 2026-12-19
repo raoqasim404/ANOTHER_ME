@@ -46,6 +46,11 @@ class MemoryStore:
                 id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, role TEXT NOT NULL,
                 content TEXT NOT NULL, created_at TEXT NOT NULL)""")
             c.execute("CREATE INDEX IF NOT EXISTS idx_conv_session ON conversations(session_id, id)")
+            c.execute("""CREATE TABLE IF NOT EXISTS activity (
+                id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, event TEXT NOT NULL,
+                tool_name TEXT NOT NULL DEFAULT '', correlation_id TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL)""")
+            c.execute("CREATE INDEX IF NOT EXISTS idx_activity_session ON activity(session_id, id DESC)")
             c.execute("""CREATE VIRTUAL TABLE IF NOT EXISTS facts_fts USING fts5(
                 fact, category, content='facts', content_rowid='id')""")
             c.execute("""CREATE TRIGGER IF NOT EXISTS facts_ai AFTER INSERT ON facts BEGIN
@@ -118,6 +123,33 @@ class MemoryStore:
         with self._lock, self._connect() as c:
             rows = c.execute("SELECT role, content, created_at FROM conversations WHERE session_id=? ORDER BY id DESC LIMIT ?", (session_id, limit)).fetchall()
             return [dict(r) for r in reversed(rows)]
+
+    def add_activity(
+        self, session_id: str, event: str, tool_name: str = "", correlation_id: str = ""
+    ) -> None:
+        """Record tool/approval metadata only; never persist prompts, arguments, or results."""
+        allowed_events = {
+            "approval_requested", "approval_approved", "approval_rejected",
+            "approval_expired", "tool_started", "tool_succeeded", "tool_failed",
+        }
+        if event not in allowed_events:
+            raise ValueError("Unsupported activity event")
+        with self._lock, self._connect() as c:
+            c.execute(
+                "INSERT INTO activity(session_id, event, tool_name, correlation_id, created_at) "
+                "VALUES(?,?,?,?,?)",
+                (session_id, event, tool_name[:100], correlation_id[:64], self._now()),
+            )
+
+    def recent_activity(self, session_id: str, limit: int = 100) -> list[dict]:
+        limit = max(1, min(int(limit), 200))
+        with self._lock, self._connect() as c:
+            rows = c.execute(
+                "SELECT event, tool_name, created_at FROM activity "
+                "WHERE session_id=? ORDER BY id DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+            return [dict(row) for row in reversed(rows)]
 
     def close(self) -> None:
         """Connections are short-lived; retained for interface symmetry."""

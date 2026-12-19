@@ -62,6 +62,20 @@ def test_companion_requires_matching_approval_before_action(
     )
 
 
+def test_companion_does_not_report_expired_approval_as_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    approval = {"id": "approval-expired", "tool": "shell", "arguments": {"command": "dir"}}
+    client = FakeClient([
+        {"reply": "Needs approval", "pending_approval": approval},
+        {"ok": False, "message": "Approval expired; ask MATE to propose the action again."},
+    ])
+    monkeypatch.setattr(GlobalPushToTalk, "_confirm_action", staticmethod(lambda *_args: True))
+
+    with pytest.raises(RuntimeError, match="Approval expired"):
+        _voice_controller()._chat_and_approve(client, "List files")  # type: ignore[arg-type]
+
+
 def test_companion_rejects_action_when_confirmation_is_denied(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

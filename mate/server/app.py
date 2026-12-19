@@ -47,6 +47,7 @@ class ApprovalRequest(BaseModel):
 
 @app.get("/api/health")
 async def health() -> dict[str, Any]:
+    agent.expire_pending()
     result = await brain.health()
     return {"ok": result["ok"], "mate": settings.mate_name, "ollama": result,
             "tools": agent.tools.names(), "approval_queue": len(agent.pending)}
@@ -146,6 +147,15 @@ async def approve(body: ApprovalRequest) -> dict[str, Any]:
 @app.post("/api/reject")
 async def reject(body: ApprovalRequest) -> dict[str, Any]:
     return {"ok": agent.reject(body.approval_id)}
+
+
+@app.get("/api/activity/{session_id}")
+async def activity(session_id: str) -> dict[str, Any]:
+    if not session_id or len(session_id) > 100 or not all(
+        char.isalnum() or char in "_-" for char in session_id
+    ):
+        raise HTTPException(status_code=400, detail="Invalid session id.")
+    return {"events": store.recent_activity(session_id, limit=100)}
 
 
 @app.get("/api/memories")

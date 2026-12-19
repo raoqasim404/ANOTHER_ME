@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -16,6 +17,7 @@ from mate.tools.registry import Registry, build_default_registry
 
 log = logging.getLogger(__name__)
 MAX_TOOL_STEPS = 6
+APPROVAL_TTL_SECONDS = 10 * 60
 _REMEMBER_RE = re.compile(r"^\s*(?:please\s+)?remember\s+that\s+(.+?)\s*[.!?]*\s*$", re.IGNORECASE)
 _MEMORY_QUESTION_RE = re.compile(
     r"\b(?:what\s+(?:do|did|have)\s+you\s+(?:know|remember|learn(?:ed|t)?)|"
@@ -123,6 +125,7 @@ class PendingApproval:
     messages: list[Message] = field(repr=False)
     step: int = 0
     tool_call_id: str = ""
+    expires_at: float = 0.0
 
 
 class Agent:
@@ -131,7 +134,61 @@ class Agent:
         self.tools = registry or build_default_registry()
         self.pending: dict[str, PendingApproval] = {}
 
+    def expire_pending(self) -> int:
+        """Discard expired approvals and record the timeout without executing anything."""
+        now = time.time()
+        expired = [key for key, pending in self.pending.items() if now >= pending.expires_at]
+        for approval_id in expired:
+            pending = self.pending.pop(approval_id)
+            self._record_activity(
+                pending.session_id, "approval_expired", pending.tool_name, approval_id
+            )
+        return len(expired)
+
+    @staticmethod
+    def _record_activity(
+        session_id: str, event: str, tool_name: str = "", correlation_id: str = ""
+    ) -> None:
+        try:
+            store.add_activity(session_id, event, tool_name, correlation_id)
+        except Exception:
+            # An audit-store issue must not turn a safe tool result into a failed chat.
+            log.exception("Could not persist MATE activity event")
+
+    async def _run_tool(
+        self, tool_name: str, arguments: dict[str, Any], session_id: str,
+        correlation_id: str = "",
+    ) -> str:
+        tool = self.tools.get(tool_name)
+        if tool is None:
+            self._record_activity(session_id, "tool_failed", tool_name, correlation_id)
+            return f"ERROR: tool '{tool_name}' is not registered. Available: {', '.join(self.tools.names())}"
+        self._record_activity(session_id, "tool_started", tool_name, correlation_id)
+        try:
+            result = await tool.run(**arguments)
+        except Exception as exc:
+            log.exception("Tool %s failed", tool_name)
+            self._record_activity(session_id, "tool_failed", tool_name, correlation_id)
+            return f"ERROR: {type(exc).__name__}: {exc}"
+        event = "tool_failed" if isinstance(result, str) and result.startswith("ERROR:") else "tool_succeeded"
+        self._record_activity(session_id, event, tool_name, correlation_id)
+        return result
+
+    def _create_approval(
+        self, tool_name: str, arguments: dict[str, Any], session_id: str,
+        messages: list[Message], step: int, tool_call_id: str,
+    ) -> PendingApproval:
+        approval_id = uuid.uuid4().hex[:12]
+        pending = PendingApproval(
+            approval_id, tool_name, arguments, session_id, messages, step, tool_call_id,
+            time.time() + APPROVAL_TTL_SECONDS,
+        )
+        self.pending[approval_id] = pending
+        self._record_activity(session_id, "approval_requested", tool_name, approval_id)
+        return pending
+
     async def run(self, user_text: str, session_id: str = "default") -> dict[str, Any]:
+        self.expire_pending()
         user_text = user_text.strip()
         if not user_text:
             return {"reply": "I'm here. What do you need?", "pending_approval": None, "steps": 0}
@@ -152,6 +209,7 @@ class Agent:
 
     async def run_stream(self, user_text: str, session_id: str = "default"):
         """Stream assistant text and status events while retaining the tool loop."""
+        self.expire_pending()
         user_text = user_text.strip()
         if not user_text:
             yield {"type": "done", "reply": "I'm here. What do you need?", "steps": 0}
@@ -199,26 +257,20 @@ class Agent:
 
             for call, call_id in normalized_calls:
                 tool = self.tools.get(call.name)
-                if tool is None:
-                    observation = f"ERROR: tool '{call.name}' is not registered. Available: {', '.join(self.tools.names())}"
-                elif call.name in settings.approval_tools or tool.needs_approval:
-                    approval_id = uuid.uuid4().hex[:12]
-                    self.pending[approval_id] = PendingApproval(
-                        approval_id, call.name, call.arguments, session_id,
-                        messages, step + 1, call_id,
+                if tool is not None and (call.name in settings.approval_tools or tool.needs_approval):
+                    pending = self._create_approval(
+                        call.name, call.arguments, session_id, messages, step + 1, call_id
                     )
                     yield {
                         "type": "approval",
-                        "approval": {"id": approval_id, "tool": call.name, "arguments": call.arguments},
+                        "approval": {
+                            "id": pending.approval_id, "tool": call.name,
+                            "arguments": call.arguments, "expires_at": pending.expires_at,
+                        },
                     }
                     return
-                else:
-                    yield {"type": "status", "message": f"Using {call.name}…"}
-                    try:
-                        observation = await tool.run(**call.arguments)
-                    except Exception as exc:
-                        log.exception("Tool %s failed", call.name)
-                        observation = f"ERROR: {type(exc).__name__}: {exc}"
+                yield {"type": "status", "message": f"Using {call.name}…"}
+                observation = await self._run_tool(call.name, call.arguments, session_id, call_id)
                 messages.append(Message("tool", observation, tool_call_id=call_id, name=call.name))
 
         reply = "I hit my safe tool-step limit before finishing. Tell me what to prioritize and I'll continue."
@@ -241,19 +293,20 @@ class Agent:
             messages.append(Message("assistant", response.content, tool_calls=calls_json))
             for call, call_id in normalized_calls:
                 tool = self.tools.get(call.name)
-                if tool is None:
-                    observation = f"ERROR: tool '{call.name}' is not registered. Available: {', '.join(self.tools.names())}"
-                elif call.name in settings.approval_tools or tool.needs_approval:
-                    approval_id = uuid.uuid4().hex[:12]
-                    self.pending[approval_id] = PendingApproval(approval_id, call.name, call.arguments, session_id, messages, step + 1, call_id)
+                if tool is not None and (call.name in settings.approval_tools or tool.needs_approval):
+                    pending = self._create_approval(
+                        call.name, call.arguments, session_id, messages, step + 1, call_id
+                    )
                     prompt = f"Mate wants approval to run {call.name} with arguments:\n{json.dumps(call.arguments, indent=2)}"
-                    return {"reply": prompt, "pending_approval": {"id": approval_id, "tool": call.name, "arguments": call.arguments}, "steps": step + 1}
-                else:
-                    try:
-                        observation = await tool.run(**call.arguments)
-                    except Exception as e:
-                        log.exception("Tool %s failed", call.name)
-                        observation = f"ERROR: {type(e).__name__}: {e}"
+                    return {
+                        "reply": prompt,
+                        "pending_approval": {
+                            "id": pending.approval_id, "tool": call.name,
+                            "arguments": call.arguments, "expires_at": pending.expires_at,
+                        },
+                        "steps": step + 1,
+                    }
+                observation = await self._run_tool(call.name, call.arguments, session_id, call_id)
                 messages.append(Message("tool", observation, tool_call_id=call_id, name=call.name))
 
         reply = "I hit my safe tool-step limit before finishing. Tell me what to prioritize and I'll continue."
@@ -264,13 +317,13 @@ class Agent:
         pending = self.pending.pop(approval_id, None)
         if pending is None:
             return {"ok": False, "message": "Approval not found or already resolved."}
-        tool = self.tools.get(pending.tool_name)
-        if tool is None:
-            return {"ok": False, "message": "Tool is no longer available."}
-        try:
-            result = await tool.run(**pending.arguments)
-        except Exception as e:  # noqa: BLE001
-            result = f"ERROR: {type(e).__name__}: {e}"
+        if time.time() >= pending.expires_at:
+            self._record_activity(pending.session_id, "approval_expired", pending.tool_name, approval_id)
+            return {"ok": False, "message": "Approval expired; ask MATE to propose the action again."}
+        self._record_activity(pending.session_id, "approval_approved", pending.tool_name, approval_id)
+        result = await self._run_tool(
+            pending.tool_name, pending.arguments, pending.session_id, approval_id
+        )
         pending.messages.append(Message("tool", result, tool_call_id=pending.tool_call_id, name=pending.tool_name))
         # Continue the original request with the actual tool result, rather than
         # leaving an orphaned tool message or making the user manually restart.
@@ -278,4 +331,12 @@ class Agent:
         return {"ok": True, "tool": pending.tool_name, "result": result, "continuation": continuation}
 
     def reject(self, approval_id: str) -> bool:
-        return self.pending.pop(approval_id, None) is not None
+        pending = self.pending.pop(approval_id, None)
+        if pending is None:
+            return False
+        if time.time() >= pending.expires_at:
+            event = "approval_expired"
+        else:
+            event = "approval_rejected"
+        self._record_activity(pending.session_id, event, pending.tool_name, approval_id)
+        return True
