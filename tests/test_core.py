@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, ClassVar
+
+import pytest
+
+from mate.agent import Agent
+from mate.brain import BrainResponse, ToolCall
+from mate.memory.store import MemoryStore
+from mate.tools.base import Tool
+from mate.tools.filesystem import FileReadTool
+from mate.tools.network import validate_public_http_url
+from mate.tools.registry import Registry
+
+
+def test_memory_store_roundtrip_and_recall(tmp_path: Path) -> None:
+    memory = MemoryStore(tmp_path / "memory.db")
+    fact_id = memory.add_fact("Rao is building the MATE personal assistant", "project")
+    assert fact_id > 0
+    results = memory.recall("personal assistant")
+    assert results and results[0]["category"] == "project"
+    assert "MATE" in results[0]["fact"]
+    memory.add_message("test", "user", "Remember this line")
+    assert memory.history("test")[0]["content"] == "Remember this line"
+
+
+@pytest.mark.asyncio
+async def test_filesystem_tool_rejects_paths_outside_workspace() -> None:
+    tool = FileReadTool()
+    with pytest.raises(ValueError, match="inside the MATE workspace"):
+        await tool.run(path="../../outside.txt")
+
+
+def test_network_tools_block_local_and_non_http_targets() -> None:
+    with pytest.raises(ValueError, match="destinations are blocked"):
+        validate_public_http_url("http://127.0.0.1:8000/admin")
+    with pytest.raises(ValueError, match="public http"):
+        validate_public_http_url("file:///etc/passwd")
+
+
+class FakeApprovalTool(Tool):
+    name = "publish_preview"
+    description = "Fake publish for testing approval flow."
+    needs_approval = True
+    parameters: ClassVar[dict[str, Any]] = {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}
+
+    async def run(self, **kwargs):
+        return f"Published preview: {kwargs['text']}"
+
+
+class FakeBrain:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def chat(self, messages, tools=None, fast=False, model=None):
+        self.calls += 1
+        if self.calls == 1:
+            return BrainResponse("", [ToolCall("publish_preview", {"text": "hello"})], "fake")
+        return BrainResponse("The preview is published.", [], "fake")
+
+
+@pytest.mark.asyncio
+async def test_external_action_waits_for_approval_then_continues() -> None:
+    registry = Registry()
+    registry.register(FakeApprovalTool())
+    brain = FakeBrain()
+    agent = Agent(brain=brain, registry=registry)
+
+    response = await agent.run("Publish a preview", session_id="approval-test")
+    assert response["pending_approval"]["tool"] == "publish_preview"
+    assert brain.calls == 1
+
+    completed = await agent.approve(response["pending_approval"]["id"])
+    assert completed["ok"] is True
+    assert completed["result"] == "Published preview: hello"
+    assert completed["continuation"]["reply"] == "The preview is published."
+    assert brain.calls == 2
+    assert not agent.pending
