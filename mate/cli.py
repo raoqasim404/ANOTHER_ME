@@ -105,7 +105,8 @@ def doctor() -> None:
     from mate.config import settings
 
     console.print("[bold]MATE preflight[/]")
-    console.print(f"Python model: {settings.mate_primary_model}")
+    console.print(f"Backend: {settings.mate_brain_backend}")
+    console.print(f"Model: {settings.mate_primary_model}")
     console.print(f"Context target: {settings.mate_num_ctx:,} tokens")
 
     async def check() -> None:
@@ -113,17 +114,20 @@ def doctor() -> None:
         result = await brain.health()
         await brain.close()
         if result["ok"]:
-            console.print(f"[green]Ollama reachable[/] at {settings.ollama_host}")
+            console.print(f"[green]{settings.mate_brain_backend} reachable[/] at {result['host']}")
             models = result.get("models", [])
             if settings.mate_primary_model in models:
-                console.print(f"[green]Primary model installed:[/] {settings.mate_primary_model}")
-            else:
-                console.print(f"[yellow]Model not installed:[/] run `ollama pull {settings.mate_primary_model}`")
-            if settings.mate_fast_model not in models:
+                console.print(f"[green]Configured model available:[/] {settings.mate_primary_model}")
+            elif models:
+                console.print(f"[yellow]Configured model not listed:[/] {settings.mate_primary_model}")
+            if settings.mate_brain_backend == "ollama" and settings.mate_fast_model not in models:
                 console.print(f"[dim]Optional faster model: ollama pull {settings.mate_fast_model}[/]")
         else:
-            console.print(f"[red]Ollama unreachable:[/] {result['error']}")
-            console.print("Install Ollama, start it, then run `ollama pull " + settings.mate_primary_model + "`.")
+            console.print(f"[red]{settings.mate_brain_backend} unreachable:[/] {result['error']}")
+            if settings.mate_brain_backend == "openjarvis":
+                console.print("Start OpenJarvis locally with `jarvis serve --host 127.0.0.1 --port 8010`.")
+            else:
+                console.print("Start Ollama, then run `ollama pull " + settings.mate_primary_model + "`.")
     asyncio.run(check())
 
 

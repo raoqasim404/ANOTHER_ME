@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,13 +11,24 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="", extra="ignore")
 
     # Brain
+    mate_brain_backend: str = "ollama"  # ollama | openjarvis
     ollama_host: str = "http://localhost:11434"
+    openjarvis_base_url: str = "http://127.0.0.1:8010/v1"
+    openjarvis_api_key: str = ""
     mate_primary_model: str = "qwen3:8b"
     mate_fast_model: str = "qwen3:4b"
     mate_num_ctx: int = 8192
     # Qwen3 thinking is useful for hard agent tasks, but wastes time on routine chat.
     # This is sent to Ollama's native /api/chat endpoint, which supports think=false.
     mate_think: bool = False
+
+    @field_validator("mate_brain_backend")
+    @classmethod
+    def validate_brain_backend(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in {"ollama", "openjarvis"}:
+            raise ValueError("MATE_BRAIN_BACKEND must be 'ollama' or 'openjarvis'")
+        return normalized
 
     # Cloud fallback (optional)
     openai_api_key: str = ""

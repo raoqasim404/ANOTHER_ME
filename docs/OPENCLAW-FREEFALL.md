@@ -7,6 +7,12 @@ This repository is evaluating a **single primary assistant runtime**, backed by 
 - [Freefall](https://github.com/walidboulanouar/freefall) — MIT-licensed screen/desktop agent with an MCP server and local model support.
 - [Ollama](https://ollama.com/) — local model runtime.
 
+## Integration status
+
+- **Implemented in this repository:** optional MATE → OpenJarvis local chat/tool-call inference adapter; MATE still applies its existing tool registry and approval flow.
+- **Not yet integrated into one MATE experience:** OpenJarvis CLI voice, OpenJarvis MCP tools, OpenClaw channel handoff, and direct Freefall MCP tools inside MATE. The current OpenClaw connector is a separate setup route.
+- **Not Windows-validated:** startup, model routing, voice recognition, tool calling, or Freefall behavior on Rao's laptop.
+
 ## Which assistant should be the “brain”?
 
 **OpenJarvis is now the first candidate I recommend testing for Rao's local voice-first goal.** Its docs describe explicit speech input/output in `jarvis chat --voice`, local model support, and external MCP tools, so it can connect to Freefall directly without putting OpenClaw in the middle. The voice mode is not a wake-word service: it requires an explicit CLI interaction, and its accuracy/latency have not been tested on Rao's Windows laptop.
@@ -16,6 +22,8 @@ Choose **OpenClaw** instead if cross-app messaging channels, Gateway sessions, a
 A low-risk sequence is: install and test one assistant with text → verify local model routing → test explicit voice → only then connect Freefall MCP with a limited tool whitelist. Freefall's Windows build is preview and its current desktop action support is restricted; do not assume it can reliably click/type on Windows.
 
 ## First try: OpenJarvis + Ollama + Freefall
+
+MATE now has an optional **OpenJarvis inference adapter**. It sends chat and tool-call requests to OpenJarvis's local OpenAI-compatible API, while MATE retains its own memory, tool registry, and approval checks. It does not yet embed OpenJarvis's CLI voice session or learn from its evaluation traces; test those features through OpenJarvis itself first.
 
 1. Review OpenJarvis's [Windows installation instructions](https://open-jarvis.github.io/OpenJarvis/getting-started/install/) and installer before running it. The project offers a native Windows installer that sets up Ollama and a starter model; this is separate from MATE's Python environment.
 2. In a fresh PowerShell window, check model/runtime health and test normal text chat before enabling tools:
@@ -27,7 +35,14 @@ A low-risk sequence is: install and test one assistant with text → verify loca
    ```
 
    `chat-simple` intentionally has no tools. For an agent that can consume MCP tools, use OpenJarvis's `orchestrator` or `native_react` agent. Voice is explicit CLI voice mode (`jarvis chat --voice`), not an always-on listener or “DADDY'S HOME” wake word. Install/verify its documented desktop/speech dependencies first; we have not tested Windows audio quality or latency.
-3. Install Freefall's official Windows MSI. For OpenJarvis, configure its user settings (normally `%USERPROFILE%\.openjarvis\config.toml`) with Ollama and MCP enabled. Merge with existing settings rather than duplicating TOML sections:
+3. To use OpenJarvis as MATE's local inference service, run this in a separate terminal (keep it bound to loopback):
+
+   ```powershell
+   jarvis serve --host 127.0.0.1 --port 8010 --engine ollama --model qwen3:8b --agent orchestrator
+   ```
+
+   In MATE's private `.env`, set `MATE_BRAIN_BACKEND=openjarvis`, `OPENJARVIS_BASE_URL=http://127.0.0.1:8010/v1`, and `MATE_PRIMARY_MODEL=qwen3:8b`; then run `mate doctor` and `mate chat`. MATE sends tool schemas to OpenJarvis and executes returned calls through MATE's existing approval policy; OpenJarvis does not execute MATE's tools itself. Revert to `MATE_BRAIN_BACKEND=ollama` to bypass the adapter.
+4. Install Freefall's official Windows MSI. For OpenJarvis, configure its user settings (normally `%USERPROFILE%\.openjarvis\config.toml`) with Ollama and MCP enabled. Merge with existing settings rather than duplicating TOML sections:
 
    ```toml
    [engine]

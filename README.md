@@ -8,7 +8,7 @@
 
 ## MATE prototype capabilities (not Windows reliability claims)
 
-- **Local-first brain:** talks to Ollama on your machine. No cloud key is needed. The default Qwen 3 8B model is a quality-first starting point; a 4B model is an option for a snappier CPU experience.
+- **Local-first brain:** defaults to Ollama on your machine. Optionally, set `MATE_BRAIN_BACKEND=openjarvis` to route MATE's chat/tool-call inference through OpenJarvis's loopback OpenAI-compatible API; MATE still owns its current memory, tools, and approval decisions. No cloud key is required for either local route. Model quality and speed depend on the model/hardware.
 - **Private local web app:** a responsive chat UI at `http://127.0.0.1:8000` with per-browser conversation history and streamed assistant tokens.
 - **Bounded agent loop:** tool calling with a six-step ceiling, errors returned to the model, and no unrestricted autonomous loop.
 - **Persistent memory:** SQLite facts and conversation history with local full-text search. MATE seeds the owner-approved project vision once on startup so it can state this project goal accurately; it does not invent personal biography. You can inspect memory from the UI.
@@ -51,7 +51,7 @@ The terminal alternative is `mate chat`. Use `mate remember "I am working on ...
 - **GitHub read access:** `pip install -e ".[github]"`, then put a narrowly-scoped GitHub token in your private `.env` as `GITHUB_TOKEN`. Do not commit `.env` or tokens.
 - **Push-to-talk voice:** install `pip install -e ".[voice]"` to enable local faster-whisper transcription from the browser microphone. Reply speech can use an installed browser/OS voice; it is not a voice clone. Wake word and always-listening behavior are not implemented. See [docs/VOICE.md](docs/VOICE.md) for data handling and limits.
 - **Windows desktop app and voice (prototype):** install `pip install -e ".[desktop]"`, then run `python -m mate.cli companion`. The standalone native Tk window and English-only push-to-talk path have not been verified on Rao's laptop and previously failed in user testing. “DADDY'S HOME” is not an active wake word. See [docs/VOICE.md](docs/VOICE.md).
-- **OpenJarvis, OpenClaw, Ollama, Freefall:** candidates for the replacement runtime. Start by evaluating one main assistant (OpenJarvis looks most aligned with local voice + MCP; OpenClaw offers broader messaging channels), then connect Freefall only as a limited Windows-preview screen tool. See [docs/OPENCLAW-FREEFALL.md](docs/OPENCLAW-FREEFALL.md). The PowerShell helper currently configures the OpenClaw option.
+- **OpenJarvis, OpenClaw, Ollama, Freefall:** MATE has an optional OpenJarvis inference adapter, while the OpenClaw helper can register Freefall MCP tools with a restricted allowlist. OpenJarvis voice, OpenClaw channels, and Freefall desktop actions remain separate integrations and are not represented as fully unified or Windows-validated. See [docs/OPENCLAW-FREEFALL.md](docs/OPENCLAW-FREEFALL.md).
 - **Google Drive/Gmail, Dropbox, Supabase, Linear, Vercel:** credentials are not needed for the core and are not yet wired to user-facing tools. The architecture deliberately adds one connector at a time with minimal scopes and review gates.
 
 ### Run at login / 24-7 use
@@ -88,8 +88,8 @@ FastAPI local gateway ── approval queue
     │                         │
 Bounded ReAct agent ───── Tool registry
     │                    ├── local files (workspace-only)
-Ollama (local model)     ├── web fetch/search
-    │                    ├── GitHub read-only (optional)
+Ollama / OpenJarvis      ├── web fetch/search
+(local inference)        ├── GitHub read-only (optional)
 SQLite memory ──────────└── machine info/browser text
 ```
 
