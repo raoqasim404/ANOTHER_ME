@@ -16,7 +16,7 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     assert page.status_code == 200
     assert '<button class="nav muted" id="memory-btn">' in page.text
     assert 'id="memory-btn-top"' in page.text
-    assert 'src="/assets/app.js?v=0.6.0"' in page.text
+    assert 'src="/assets/app.js?v=0.7.0"' in page.text
     assert "PERSONAL AGENT · LOCAL PROTOTYPE" in page.text
     assert "YOUR DIGITAL TWIN, ONLINE" not in page.text
     assert script.status_code == 200
@@ -31,3 +31,4 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     assert 'id="tts-voice"' in page.text
     assert "X-Mate-Language" in script.text
     assert "autoGainControl: true" in script.text
+    assert "requestedSession" in script.text

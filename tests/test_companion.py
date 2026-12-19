@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import io
+import wave
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mate.companion import MateServerController
+from mate.companion import GlobalPushToTalk, MateServerController
 
 
 def test_companion_attaches_to_existing_server_without_owning_it(
@@ -58,6 +60,16 @@ def test_companion_starts_and_stops_only_its_managed_server(
     assert calls[0][1]["stdout"].closed is True
     assert controller.stop() == "Companion-owned MATE server stopped."
     assert process.terminated
+
+
+def test_global_push_to_talk_encodes_in_memory_wav() -> None:
+    payload = GlobalPushToTalk._wav_bytes([b"\x01\x00\x02\x00"], 16000)
+
+    with wave.open(io.BytesIO(payload), "rb") as audio:
+        assert audio.getnchannels() == 1
+        assert audio.getsampwidth() == 2
+        assert audio.getframerate() == 16000
+        assert audio.readframes(2) == b"\x01\x00\x02\x00"
 
 
 def test_companion_refuses_network_exposure(monkeypatch: pytest.MonkeyPatch) -> None:

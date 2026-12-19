@@ -9,7 +9,10 @@
   const savedLanguage = localStorage.getItem('mate-input-language');
   if ([...inputLanguage.options].some(option => option.value === savedLanguage)) inputLanguage.value = savedLanguage;
   inputLanguage.addEventListener('change', () => localStorage.setItem('mate-input-language', inputLanguage.value));
-  const sessionId = localStorage.getItem('mate-session') || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+  const requestedSession = new URLSearchParams(location.search).get('session');
+  const sessionId = requestedSession && /^[a-zA-Z0-9_-]{1,100}$/.test(requestedSession)
+    ? requestedSession
+    : (localStorage.getItem('mate-session') || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())));
   localStorage.setItem('mate-session', sessionId);
   let busy = false;
   let serverReachable = false;
@@ -275,7 +278,10 @@
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) {e.preventDefault(); sendText();} });
   input.addEventListener('input', () => {input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,160)+'px';});
   document.querySelectorAll('.suggestion').forEach((b) => b.addEventListener('click', () => sendText(b.dataset.prompt)));
-  $('new-chat').onclick = () => {localStorage.removeItem('mate-session'); location.reload();};
+  $('new-chat').onclick = () => {
+    localStorage.removeItem('mate-session');
+    const url = new URL(location.href); url.searchParams.delete('session'); location.assign(url);
+  };
   async function openMemories() {
     $('modal').classList.remove('hidden'); const list = $('memory-list'); list.textContent = 'Loading…';
     try {
