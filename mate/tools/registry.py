@@ -1,6 +1,8 @@
 """Tool registry — discovers and holds all tools."""
 from __future__ import annotations
 
+import platform
+
 from mate.tools.base import Tool
 
 
@@ -48,4 +50,9 @@ def build_default_registry() -> Registry:
         MemoryRecallTool(),
     ]:
         reg.register(tool)
+    if platform.system() == "Windows":
+        from mate.tools.desktop import DesktopActionTool, DesktopInspectTool
+
+        reg.register(DesktopInspectTool())
+        reg.register(DesktopActionTool())
     return reg
