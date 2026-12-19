@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import ctypes
+import importlib.util
 import logging
 import sys
+import urllib.error
+import urllib.request
 
 from mate.companion import MateServerController
 
@@ -25,10 +28,22 @@ def run_native_app() -> None:
             raise RuntimeError(
                 'Install the desktop window dependency with `python -m pip install -e ".[desktop]"`.'
             ) from exc
+        if importlib.util.find_spec("clr") is None:
+            raise RuntimeError(
+                'The WebView2 Python binding is missing. Close MATE, then reinstall with '
+                '`python -m pip install -e ".[desktop]"`.'
+            )
+        page_url = f"{controller.base_url}/?session={SESSION_ID}"
+        try:
+            with urllib.request.urlopen(f"{controller.base_url}/", timeout=5) as response:
+                if response.status != 200 or "text/html" not in response.headers.get("Content-Type", ""):
+                    raise RuntimeError("MATE's local UI server did not return an HTML page.")
+        except (OSError, urllib.error.URLError) as exc:
+            raise RuntimeError(f"MATE's local UI server is not responding: {exc}") from exc
 
         webview.create_window(
             "MATE · Another Me",
-            f"{controller.base_url}/?session={SESSION_ID}",
+            page_url,
             width=1120,
             height=780,
             min_size=(760, 540),
