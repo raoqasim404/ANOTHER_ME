@@ -14,7 +14,7 @@ If it is missing, MATE falls back to the configured primary model and tells you 
 
 ## Standalone Windows app
 
-Install the desktop extra with `python -m pip install -e ".[desktop]"`. The tray's **Open MATE app** launches a standalone app window using WebView2; it does not open a browser tab. Windows needs the Microsoft Edge WebView2 Runtime. The app uses the same loopback-only MATE server and the companion conversation.
+Install the desktop extra with `python -m pip install -e ".[desktop]"`. The tray's **Open MATE app** launches a standalone native Tk window; it does not embed a browser engine or open a browser tab. The app uses the same loopback-only MATE server and companion conversation.
 
 ## Wake phrase
 
