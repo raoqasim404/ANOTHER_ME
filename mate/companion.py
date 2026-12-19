@@ -224,14 +224,26 @@ class GlobalPushToTalk:
             stream.close()
         except Exception as exc:  # noqa: BLE001
             log.warning("Could not close microphone stream cleanly: %s", exc)
-        if not frames:
+        duration = sum(len(frame) for frame in frames) / max(1, rate * 2)
+        if duration < 0.4:
             with self._lock:
                 self._busy = False
-            self._show_state("MATE · Ready", message="No audio was captured. Check your microphone.")
+            self._show_state(
+                "MATE · Ready",
+                message="That recording was too short. Hold Ctrl+Alt+M, speak for a moment, then press it again.",
+            )
             return
 
-        self._show_state("MATE · Transcribing and thinking…", message="Sending this clip to local MATE.")
-        threading.Thread(target=self._process_clip, args=(frames, rate), daemon=True).start()
+        self._show_state(
+            "MATE · Transcribing locally…",
+            message="Clip received. First use may download the speech model; keep MATE open.",
+        )
+        try:
+            threading.Thread(target=self._process_clip, args=(frames, rate), daemon=True).start()
+        except Exception as exc:  # noqa: BLE001 - recover the tray if a worker thread cannot start.
+            with self._lock:
+                self._busy = False
+            self._show_state("MATE · Voice request failed", message=f"Could not start voice worker: {exc}")
 
     @staticmethod
     def _wav_bytes(frames: list[bytes], sample_rate: int) -> bytes:
@@ -322,17 +334,29 @@ class GlobalPushToTalk:
                     raise RuntimeError(transcription.get("detail", "Local transcription failed."))
                 transcript = str(transcription.get("text", "")).strip()
                 if not transcript:
-                    raise RuntimeError("No speech was recognized. Try speaking closer to the microphone.")
+                    raise RuntimeError("No speech was recognized. Check the selected microphone and try a longer, clearer clip.")
+                transcript_preview = transcript[:180] + ("…" if len(transcript) > 180 else "")
                 self._show_state(
                     "MATE · Thinking…",
-                    message=f"Voice recognized as {transcription.get('language', 'unknown')}; processing locally.",
+                    message=f'I heard: “{transcript_preview}” · sending text to your local MATE.',
                 )
                 reply = self._chat_and_approve(client, transcript)
-            self._speak(reply, str(transcription.get("language") or ""))
-            self._show_state("MATE · Ready", message="Reply spoken. Open MATE to review the full conversation.")
+            speech_error = ""
+            try:
+                self._speak(reply, str(transcription.get("language") or ""))
+            except Exception as exc:
+                speech_error = f" Speech output unavailable: {exc}"
+                log.exception("Windows speech output failed")
+            reply_preview = reply[:180] + ("…" if len(reply) > 180 else "")
+            spoken = "Reply spoken" if not speech_error else "Reply ready"
+            self._show_state(
+                "MATE · Ready",
+                message=f'{spoken}: “{reply_preview}”{speech_error} Open MATE to see the full reply.',
+            )
         except Exception as exc:
             log.exception("Companion voice command failed")
-            self._show_state("MATE · Voice request failed", message=str(exc)[:240])
+            detail = str(exc).strip() or type(exc).__name__
+            self._show_state("MATE · Voice request failed", message=detail[:240])
         finally:
             with self._lock:
                 self._busy = False

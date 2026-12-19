@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from typing import Any
 
@@ -60,6 +61,48 @@ def test_companion_requires_matching_approval_before_action(
         "http://127.0.0.1:8000/api/approve",
         {"approval_id": "approval-1"},
     )
+
+
+def test_voice_completion_shows_transcript_and_reply_in_tray(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeIcon:
+        def __init__(self) -> None:
+            self.notifications: list[str] = []
+
+        def notify(self, message: str, _title: str) -> None:
+            self.notifications.append(message)
+
+        def update_menu(self) -> None:
+            pass
+
+    class FakeHttpClient:
+        def __enter__(self) -> Any:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            pass
+
+        def post(self, *_args: Any, **_kwargs: Any) -> FakeResponse:
+            return FakeResponse({"text": "Open my notes", "language": "en"})
+
+    icon = FakeIcon()
+    voice = _voice_controller()
+    voice.icon = icon
+    voice.state = {}
+    voice._lock = threading.Lock()
+    voice._busy = True
+    monkeypatch.setattr("mate.companion.httpx.Client", lambda **_kwargs: FakeHttpClient())
+    monkeypatch.setattr("mate.companion._tray_image", lambda _recording=False: None)
+    monkeypatch.setattr(GlobalPushToTalk, "_speak", staticmethod(lambda *_args: None))
+    monkeypatch.setattr(voice, "_chat_and_approve", lambda _client, _text: "I opened your notes.")
+
+    voice._process_clip([bytes(32000)], 16000)
+
+    assert any("I heard" in message and "Open my notes" in message for message in icon.notifications)
+    assert any("Reply spoken" in message and "I opened your notes" in message for message in icon.notifications)
+    assert voice.state["message"].startswith("Reply spoken")
+    assert voice._busy is False
 
 
 def test_companion_does_not_report_expired_approval_as_success(
