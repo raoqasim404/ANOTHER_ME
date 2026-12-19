@@ -23,11 +23,12 @@ def test_transcriber_runs_whisper_in_child_process(monkeypatch: pytest.MonkeyPat
         )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    result = LocalTranscriber().transcribe(tmp_path / "clip.webm")
+    result = LocalTranscriber().transcribe(tmp_path / "clip.webm", "ur")
 
     assert result["text"] == "hello mate"
     assert "mate.voice_worker" in calls[0]
-    assert str(tmp_path / "clip.webm") == calls[0][-1]
+    assert str(tmp_path / "clip.webm") == calls[0][-2]
+    assert calls[0][-1] == "ur"
 
 
 def test_transcriber_surfaces_native_worker_crash_without_crashing_parent(

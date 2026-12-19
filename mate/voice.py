@@ -28,9 +28,14 @@ class LocalTranscriber:
     def __init__(self) -> None:
         self._run_lock = Lock()
 
-    def transcribe(self, audio_path: str | Path) -> dict[str, str | float | None]:
+    def transcribe(
+        self, audio_path: str | Path, language: str = "auto"
+    ) -> dict[str, str | float | None]:
         """Transcribe in a child process so native runtime faults don't kill the API."""
-        worker = [sys.executable, "-X", "faulthandler", "-m", "mate.voice_worker", str(audio_path)]
+        worker = [
+            sys.executable, "-X", "faulthandler", "-m", "mate.voice_worker",
+            str(audio_path), language,
+        ]
         with self._run_lock:
             try:
                 completed = subprocess.run(

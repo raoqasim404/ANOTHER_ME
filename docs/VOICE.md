@@ -10,13 +10,13 @@ From the activated MATE environment:
 python -m pip install -e ".[voice]"
 ```
 
-The `base` Whisper model is the starting point for the 16 GB CPU-first laptop. First use needs internet to fetch model files; later transcription is local. On Windows, `faster-whisper` depends on the native CTranslate2 runtime and the Microsoft Visual C++ x64 runtime. If the isolated worker reports access violation `0xC0000005`, install or repair the latest supported Microsoft Visual C++ Redistributable (x64) from Microsoft's official download page, restart Windows, then retry. CPU latency and recognition quality vary with clip length, language, microphone, background noise, and laptop load. MATE does not send recorded audio to a hosted speech-recognition API. It deletes the temporary clip after transcription; it does not retain recordings.
+The multilingual `small` Whisper model is the default accuracy-oriented choice; it uses more CPU time and disk than `base`. The model is downloaded on first use and stored under `MATE_DATA_DIR/models/whisper`; set `MATE_STT_MODEL=base` if speed matters more than recognition quality. The input-language selector offers automatic detection, English, Urdu, and Punjabi. A language hint can help short or code-switched clips; the model still may mishear low-volume, distant, or heavily accented speech. On Windows, `faster-whisper` depends on the native CTranslate2 runtime and the Microsoft Visual C++ x64 runtime. If the isolated worker reports access violation `0xC0000005`, install or repair the latest supported Microsoft Visual C++ Redistributable (x64) from Microsoft's official download page, restart Windows, then retry. CPU latency and recognition quality vary with clip length, language, microphone, background noise, and laptop load. MATE does not send recorded audio to a hosted speech-recognition API. It deletes the temporary clip after transcription; it does not retain recordings.
 
 Supported browser formats are WebM, Ogg, WAV, MP4, and MP3. Audio is capped at 20 MB. Use the browser on `http://127.0.0.1:8000` and grant microphone permission. Transcribed speech is submitted as a chat command. Shell/file actions remain subject to their existing approval gates.
 
 ## Spoken replies
 
-The **Speak replies** checkbox uses the browser's `speechSynthesis` voice. Available voices depend on the browser and operating system; this is not a voice clone and MATE does not promise the voice is Rao's. If a system voice provider uses a network service, the browser/OS may send text to it; choose an installed offline voice if privacy is important.
+The **Speak replies** checkbox uses the browser's `speechSynthesis` engine. The new reply-voice selector lists voices installed or exposed by the browser/OS, and the speed control offers slow, normal, and fast rates. Available voices depend on Windows and the browser; MATE cannot create a better voice by itself, this is not a voice clone, and MATE does not promise the voice is Rao's. If a system voice provider uses a network service, the browser/OS may send text to it; choose an installed offline voice if privacy is important.
 
 ## Not implemented yet
 

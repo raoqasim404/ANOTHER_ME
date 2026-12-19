@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/app.css?v=0.5.0" />
-  <link rel="stylesheet" href="/assets/mate.css?v=0.5.0" />
+  <link rel="stylesheet" href="/assets/app.css?v=0.6.0" />
+  <link rel="stylesheet" href="/assets/mate.css?v=0.6.0" />
 </head>
 <body>
   <div class="layout">
@@ -46,17 +46,26 @@
           <div class="composer-tools">
             <div class="hint"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for new line</div>
             <div class="voice-controls">
+              <select class="voice-select" id="stt-language" aria-label="Spoken input language" title="Choose the language you will speak">
+                <option value="auto">Auto</option><option value="en">English</option><option value="ur">Urdu</option><option value="pa">Punjabi</option>
+              </select>
+              <select class="voice-select tts-voice-select" id="tts-voice" aria-label="Reply voice" title="Choose an installed browser or system voice">
+                <option value="">System voice</option>
+              </select>
+              <select class="voice-select rate-select" id="tts-rate" aria-label="Spoken reply speed" title="Spoken reply speed">
+                <option value="0.85">Slow</option><option value="1" selected>Normal</option><option value="1.1">Fast</option>
+              </select>
               <label class="speak-toggle"><input id="speak-replies" type="checkbox" /> Speak replies</label>
               <button class="voice-btn" id="voice-btn" type="button" aria-pressed="false" title="Record a command; audio is transcribed locally">🎙 Voice</button>
               <button class="send" id="send" aria-label="Send message">↑</button>
             </div>
           </div>
         </div>
-        <div class="disclaimer">Voice commands use local speech recognition when installed. Spoken replies use your browser’s selected voice; no voice clone is enabled.</div>
+        <div class="disclaimer">Choose Auto, English, Urdu, or Punjabi for local speech recognition. Select an installed system voice for replies; available voices vary by Windows and browser. No voice clone is enabled.</div>
       </footer>
     </main>
   </div>
   <div class="modal hidden" id="modal"><div class="modal-panel"><div class="modal-head"><div><span class="eyebrow">LONG-TERM CONTEXT</span><h2>What Mate remembers</h2></div><button class="icon-btn" id="close-modal">×</button></div><div class="memory-list" id="memory-list"></div><div class="modal-foot">Stored locally in a SQLite database on this machine.</div></div></div>
-  <script src="/assets/app.js?v=0.5.0" defer></script>
+  <script src="/assets/app.js?v=0.6.0" defer></script>
 </body>
 </html>

@@ -2,6 +2,13 @@
   const $ = (id) => document.getElementById(id);
   const input = $('input'), send = $('send'), messages = $('messages'), welcome = $('welcome'), typing = $('typing'), chat = $('chat');
   const voiceButton = $('voice-btn'), speakReplies = $('speak-replies');
+  const inputLanguage = $('stt-language'), replyVoice = $('tts-voice'), replyRate = $('tts-rate');
+  const savedRate = localStorage.getItem('mate-reply-rate');
+  if ([...replyRate.options].some(option => option.value === savedRate)) replyRate.value = savedRate;
+  replyRate.addEventListener('change', () => localStorage.setItem('mate-reply-rate', replyRate.value));
+  const savedLanguage = localStorage.getItem('mate-input-language');
+  if ([...inputLanguage.options].some(option => option.value === savedLanguage)) inputLanguage.value = savedLanguage;
+  inputLanguage.addEventListener('change', () => localStorage.setItem('mate-input-language', inputLanguage.value));
   const sessionId = localStorage.getItem('mate-session') || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
   localStorage.setItem('mate-session', sessionId);
   let busy = false;
@@ -36,10 +43,30 @@
     bubble.appendChild(timing);
   }
 
+  function refreshReplyVoices() {
+    if (!('speechSynthesis' in window) || !replyVoice) return;
+    const saved = localStorage.getItem('mate-reply-voice') || '';
+    const options = [new Option('System voice', '')];
+    window.speechSynthesis.getVoices()
+      .sort((a, b) => `${a.lang} ${a.name}`.localeCompare(`${b.lang} ${b.name}`))
+      .forEach((voice) => options.push(new Option(`${voice.name} · ${voice.lang}`, voice.name)));
+    replyVoice.replaceChildren(...options);
+    replyVoice.value = options.some(option => option.value === saved) ? saved : '';
+  }
+  refreshReplyVoices();
+  if ('speechSynthesis' in window) window.speechSynthesis.addEventListener('voiceschanged', refreshReplyVoices);
+  replyVoice.addEventListener('change', () => localStorage.setItem('mate-reply-voice', replyVoice.value));
+
   function speakReply(text) {
     if (!speakReplies.checked || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(cleanAssistantText(text));
+    utterance.rate = Number(replyRate.value) || 1;
+    const selectedVoice = window.speechSynthesis.getVoices().find(voice => voice.name === replyVoice.value);
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+      utterance.lang = selectedVoice.lang;
+    }
     window.speechSynthesis.speak(utterance);
   }
 
@@ -51,7 +78,10 @@
     try {
       const response = await fetch('/api/voice/transcribe', {
         method: 'POST',
-        headers: {'Content-Type': blob.type.split(';')[0] || 'audio/webm'},
+        headers: {
+          'Content-Type': blob.type.split(';')[0] || 'audio/webm',
+          'X-Mate-Language': inputLanguage.value || 'auto',
+        },
         body: blob,
       });
       const data = await response.json();
@@ -84,7 +114,9 @@
       return;
     }
     try {
-      recordingStream = await navigator.mediaDevices.getUserMedia({audio: true});
+      recordingStream = await navigator.mediaDevices.getUserMedia({
+        audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true},
+      });
       const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
         .find(type => MediaRecorder.isTypeSupported(type));
       recorder = mimeType ? new MediaRecorder(recordingStream, {mimeType}) : new MediaRecorder(recordingStream);

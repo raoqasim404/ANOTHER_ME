@@ -14,7 +14,11 @@ A convincing “another me” is a measured system, not an unlimited agent loop.
 - Add a task/activity ledger, durable approvals, cancellation, tool timeouts, retries with budgets, and structured audit records.
 - Add evaluation fixtures for tool selection, memory retrieval, prompt injection, refusal, recovery from errors, and latency on this exact laptop.
 - Add encrypted-at-rest memory option, export/delete controls, retention settings, and user-editable identity/preferences.
-- Validate push-to-talk transcription quality, language handling, and end-to-end voice latency on Rao's laptop; add local TTS only after verifying an appropriate offline voice. Wake word stays off until the user explicitly enables it and can see/mute microphone status.
+- Voice-quality iteration (this branch): use the multilingual `small` Whisper model, choose Auto/English/Urdu/Punjabi hints, enable browser noise suppression/automatic gain control, avoid the aggressive VAD gate that can drop quiet speech, and let Rao select installed reply voices and speech speed. The small model downloads separately on first use and may take longer on CPU; this remains push-to-talk, not always listening.
+- Build a Windows-native companion that can stay available outside a browser: begin with a tray app, explicit start/stop, visible microphone state, a global push-to-talk hotkey, and local health/restart handling. Keep auto-start and wake listening opt-in.
+- Add local wake-word detection only after the companion has a visible listening indicator, one-click hardware/software mute, configurable quiet hours, and a tested false-wake rate. The wake detector should not upload audio.
+- Add visible desktop actions beyond browser automation: inspect the current screen/window, propose a small UI Automation action plan, show a live action trace, and require approval for irreversible or external actions. Start with a narrow allowlist and undo/stop controls; do not hand the model unrestricted mouse/keyboard or shell access.
+- Validate voice quality and end-to-end latency on Rao's laptop. Whisper cannot reliably recover speech that is too quiet, far from the microphone, or masked by noise; measure Urdu and routine-volume speech separately before claiming success.
 - Build a resource-aware model router: smaller model for quick intents, larger local model for reasoning, optional disclosed cloud escalation only after confirmation. Measure RAM and tokens/sec before recommending defaults.
 
 ## Phase 2 — carefully scoped connectors

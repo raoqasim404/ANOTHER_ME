@@ -11,6 +11,20 @@
   gap: 9px;
 }
 
+.voice-select {
+  max-width: 116px;
+  min-height: 29px;
+  padding: 0 6px;
+  border: 1px solid #28333d;
+  border-radius: 7px;
+  background: #111820;
+  color: #aebbc9;
+  font: 10px 'DM Sans', sans-serif;
+}
+
+.tts-voice-select { max-width: 165px; }
+.rate-select { max-width: 76px; }
+
 .voice-btn {
   min-height: 29px;
   padding: 0 10px;
@@ -55,5 +69,8 @@
 @media (max-width: 600px) {
   .voice-controls { gap: 6px; }
   .speak-toggle { font-size: 9px; }
+  .voice-select { max-width: 82px; font-size: 9px; }
+  .tts-voice-select { max-width: 105px; }
+  .rate-select { max-width: 62px; }
   .voice-btn { padding: 0 7px; }
 }

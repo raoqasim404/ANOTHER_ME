@@ -13,7 +13,7 @@ from mate.voice import VoiceUnavailable
 log = logging.getLogger("faster_whisper")
 
 
-def transcribe(audio_path: Path) -> dict[str, str | float | None]:
+def transcribe(audio_path: Path, language: str = "auto") -> dict[str, str | float | None]:
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
@@ -33,9 +33,10 @@ def transcribe(audio_path: Path) -> dict[str, str | float | None]:
     )
     segments, info = model.transcribe(
         str(audio_path),
-        beam_size=1,
-        vad_filter=True,
+        beam_size=3,
+        vad_filter=False,
         condition_on_previous_text=False,
+        language=None if language == "auto" else language,
     )
     text = " ".join(segment.text.strip() for segment in segments).strip()
     return {
@@ -46,11 +47,12 @@ def transcribe(audio_path: Path) -> dict[str, str | float | None]:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("Usage: python -m mate.voice_worker AUDIO_PATH", file=sys.stderr)
+    if len(sys.argv) not in {2, 3}:
+        print("Usage: python -m mate.voice_worker AUDIO_PATH [auto|en|ur|pa]", file=sys.stderr)
         return 2
+    language = sys.argv[2] if len(sys.argv) == 3 else "auto"
     try:
-        result = transcribe(Path(sys.argv[1]))
+        result = transcribe(Path(sys.argv[1]), language)
     except VoiceUnavailable as exc:
         print(str(exc), file=sys.stderr)
         return 3
