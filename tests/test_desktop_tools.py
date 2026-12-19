@@ -89,6 +89,11 @@ def test_desktop_tool_reports_unsupported_host_without_optional_imports() -> Non
     assert "Windows" in result
 
 
+def test_desktop_inspect_reports_empty_window_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("mate.tools.desktop._desktop", lambda: SimpleNamespace(windows=list))
+    assert DesktopInspectTool._inspect({}) == "No visible titled windows were found."
+
+
 def test_desktop_action_launch_allowlist_is_fixed(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
     monkeypatch.setattr("mate.tools.desktop.subprocess.Popen", lambda command, **_kwargs: calls.append(command))

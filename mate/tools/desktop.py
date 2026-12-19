@@ -117,9 +117,11 @@ class DesktopInspectTool(Tool):
         windows = _visible_windows(desktop)
         title = kwargs.get("window_title")
         if not title:
+            if not windows:
+                return "No visible titled windows were found."
             return "Visible windows:\n" + "\n".join(
                 f"- {window.window_text().strip()}" for window in windows[:80]
-            ) or "No visible titled windows were found."
+            )
 
         window = _find_exact_window(desktop, str(title))
         limit = max(1, min(80, int(kwargs.get("max_controls", 50))))
