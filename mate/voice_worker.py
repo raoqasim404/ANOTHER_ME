@@ -47,6 +47,10 @@ def transcribe(audio_path: Path, language: str = "auto") -> dict[str, str | floa
 
 
 def main() -> int:
+    # Windows PowerShell's legacy code pages cannot encode Urdu/Punjabi text.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     if len(sys.argv) not in {2, 3}:
         print("Usage: python -m mate.voice_worker AUDIO_PATH [auto|en|ur|pa]", file=sys.stderr)
         return 2
@@ -60,7 +64,9 @@ def main() -> int:
         log.exception("Local speech-recognition worker failed")
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
-    print(json.dumps(result, ensure_ascii=False))
+    # ASCII escapes make the worker protocol safe even if an embedding shell
+    # overrides Python's stream encoding on Windows.
+    print(json.dumps(result, ensure_ascii=True))
     return 0
 
 

@@ -43,6 +43,8 @@ class LocalTranscriber:
                     capture_output=True,
                     check=False,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=900,
                     env=os.environ.copy(),
                 )

@@ -15,6 +15,8 @@ def test_transcriber_runs_whisper_in_child_process(monkeypatch: pytest.MonkeyPat
     def fake_run(command: list[str], **kwargs: object) -> SimpleNamespace:
         calls.append(command)
         assert kwargs["capture_output"] is True
+        assert kwargs["encoding"] == "utf-8"
+        assert kwargs["errors"] == "replace"
         assert kwargs["timeout"] == 900
         return SimpleNamespace(
             returncode=0,
