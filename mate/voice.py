@@ -18,6 +18,10 @@ class VoiceUnavailable(RuntimeError):
     """Raised when the optional local speech-recognition extra is missing."""
 
 
+class VoiceTranscriptionError(RuntimeError):
+    """Raised when the isolated local speech-recognition worker fails."""
+
+
 class LocalTranscriber:
     """Run local Whisper in an isolated process and persist its model in MATE data."""
 
@@ -41,11 +45,20 @@ class LocalTranscriber:
                 raise RuntimeError("Local transcription exceeded the 15-minute safety limit.") from exc
 
         if completed.returncode != 0:
-            detail = completed.stderr.strip().splitlines()
-            reason = detail[-1] if detail else f"worker exited with code {completed.returncode}"
             if completed.returncode == 3:
+                detail = completed.stderr.strip().splitlines()
+                reason = detail[-1] if detail else "Install the optional local voice dependency."
                 raise VoiceUnavailable(reason)
-            raise RuntimeError(f"Isolated local speech recognition failed: {reason}")
+            if completed.returncode in {-1073741819, 3221225477}:
+                raise VoiceTranscriptionError(
+                    "Whisper's Windows native runtime crashed with access violation 0xC0000005. "
+                    "Install or repair the latest Microsoft Visual C++ Redistributable (x64), "
+                    "restart Windows, then try voice input again."
+                )
+            detail = [line.strip() for line in completed.stderr.splitlines() if line.strip()]
+            excerpt = " | ".join(detail[-3:])[-500:]
+            reason = excerpt or f"worker exited with code {completed.returncode}"
+            raise VoiceTranscriptionError(f"Isolated local speech recognition failed: {reason}")
 
         output_lines = [line for line in completed.stdout.splitlines() if line.strip()]
         try:

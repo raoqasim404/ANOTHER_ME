@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from mate.voice import LocalTranscriber
+from mate.voice import LocalTranscriber, VoiceTranscriptionError
 
 
 def test_transcriber_runs_whisper_in_child_process(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -41,5 +41,5 @@ def test_transcriber_surfaces_native_worker_crash_without_crashing_parent(
         )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    with pytest.raises(RuntimeError, match="access violation"):
+    with pytest.raises(VoiceTranscriptionError, match="0xC0000005"):
         LocalTranscriber().transcribe(tmp_path / "clip.webm")

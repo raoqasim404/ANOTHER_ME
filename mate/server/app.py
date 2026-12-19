@@ -18,7 +18,7 @@ from mate.agent import Agent
 from mate.brain import Brain
 from mate.config import settings
 from mate.memory.store import store
-from mate.voice import VoiceUnavailable, transcriber
+from mate.voice import VoiceTranscriptionError, VoiceUnavailable, transcriber
 
 log = logging.getLogger(__name__)
 brain = Brain()
@@ -118,6 +118,9 @@ async def transcribe_voice(request: Request) -> dict[str, Any]:
             result = await run_in_threadpool(transcriber.transcribe, audio_path)
         except VoiceUnavailable as exc:
             raise HTTPException(status_code=501, detail=str(exc)) from exc
+        except VoiceTranscriptionError as exc:
+            log.error("Local voice transcription failed: %s", exc)
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except Exception as exc:
             log.exception("Local voice transcription failed")
             raise HTTPException(status_code=422, detail="Could not transcribe this audio clip locally.") from exc

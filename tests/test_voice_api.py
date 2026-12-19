@@ -7,7 +7,7 @@ import pytest
 
 from mate.config import settings
 from mate.server import app as server
-from mate.voice import VoiceUnavailable
+from mate.voice import VoiceTranscriptionError, VoiceUnavailable
 
 
 @pytest.mark.asyncio
@@ -62,3 +62,23 @@ async def test_voice_route_explains_optional_local_dependency_missing(
         )
     assert response.status_code == 501
     assert "Install local voice support" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_voice_route_surfaces_isolated_native_runtime_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class CrashingTranscriber:
+        def transcribe(self, _audio_path: Path) -> None:
+            raise VoiceTranscriptionError("Whisper native runtime crashed (0xC0000005).")
+
+    monkeypatch.setattr(settings, "mate_data_dir", str(tmp_path))
+    monkeypatch.setattr(server, "transcriber", CrashingTranscriber())
+    transport = httpx.ASGITransport(app=server.app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/voice/transcribe", content=b"audio", headers={"Content-Type": "audio/webm"}
+        )
+
+    assert response.status_code == 422
+    assert "0xC0000005" in response.json()["detail"]

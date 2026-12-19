@@ -10,7 +10,7 @@ From the activated MATE environment:
 python -m pip install -e ".[voice]"
 ```
 
-The `base` Whisper model is the starting point for the 16 GB CPU-first laptop. First use needs internet to fetch model files; later transcription is local. CPU latency and recognition quality vary with clip length, language, microphone, background noise, and laptop load. MATE does not send recorded audio to a hosted speech-recognition API. It deletes the temporary clip after transcription; it does not retain recordings.
+The `base` Whisper model is the starting point for the 16 GB CPU-first laptop. First use needs internet to fetch model files; later transcription is local. On Windows, `faster-whisper` depends on the native CTranslate2 runtime and the Microsoft Visual C++ x64 runtime. If the isolated worker reports access violation `0xC0000005`, install or repair the latest supported Microsoft Visual C++ Redistributable (x64) from Microsoft's official download page, restart Windows, then retry. CPU latency and recognition quality vary with clip length, language, microphone, background noise, and laptop load. MATE does not send recorded audio to a hosted speech-recognition API. It deletes the temporary clip after transcription; it does not retain recordings.
 
 Supported browser formats are WebM, Ogg, WAV, MP4, and MP3. Audio is capped at 20 MB. Use the browser on `http://127.0.0.1:8000` and grant microphone permission. Transcribed speech is submitted as a chat command. Shell/file actions remain subject to their existing approval gates.
 
