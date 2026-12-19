@@ -1,10 +1,12 @@
 # MATE — Another Me
 
-**Your local-first personal AI companion.** MATE is the first honest, usable foundation for the “another me” idea: a private local model, a persistent memory, a browser chat, and an agent loop that can use a small set of tools. Risky actions are approval-gated.
+**MATE is a local-first assistant prototype.** Its Python agent, Windows desktop app, and speech path have not met Rao's reliability expectations on his laptop. Do not treat the MATE UI/voice implementation as a dependable daily assistant yet.
 
-> This is a foundation, not a finished autonomous human replacement. It does not currently read or send WhatsApp messages, attend meetings, manage social accounts, or clone your voice. Those require carefully scoped integrations, identity safeguards, and explicit consent. The roadmap calls them out rather than pretending they already work. The long-term product direction and build contract are in [docs/VISION.md](docs/VISION.md); this vision is stored as local project memory on startup so MATE can accurately recall why it is being built.
+> **New recommended experiment:** use [OpenClaw](https://github.com/openclaw/openclaw) with [Ollama](https://ollama.com/) for a local assistant model, and connect [Freefall](https://github.com/walidboulanouar/freefall) as an optional screen/desktop MCP integration. Setup, Windows preview limits, and privacy boundaries are in [docs/OPENCLAW-FREEFALL.md](docs/OPENCLAW-FREEFALL.md). This repo adds a PowerShell connector helper; OpenClaw and Freefall remain separately installed projects. Their Windows voice/control behavior still needs testing on Rao's machine.
 
-## What works now
+> MATE is a foundation, not a finished autonomous human replacement. It does not currently read or send WhatsApp messages, attend meetings, manage social accounts, or clone your voice. Those require carefully scoped integrations, identity safeguards, and explicit consent. The roadmap calls them out rather than pretending they already work. The long-term product direction and build contract are in [docs/VISION.md](docs/VISION.md); this vision is stored as local project memory on startup so MATE can accurately recall why it is being built.
+
+## MATE prototype capabilities (not Windows reliability claims)
 
 - **Local-first brain:** talks to Ollama on your machine. No cloud key is needed. The default Qwen 3 8B model is a quality-first starting point; a 4B model is an option for a snappier CPU experience.
 - **Private local web app:** a responsive chat UI at `http://127.0.0.1:8000` with per-browser conversation history and streamed assistant tokens.
@@ -48,7 +50,8 @@ The terminal alternative is `mate chat`. Use `mate remember "I am working on ...
 - **Browser automation dependency:** `pip install -e ".[browser]"` then `playwright install chromium`. Browser page text extraction is read-only in this starter.
 - **GitHub read access:** `pip install -e ".[github]"`, then put a narrowly-scoped GitHub token in your private `.env` as `GITHUB_TOKEN`. Do not commit `.env` or tokens.
 - **Push-to-talk voice:** install `pip install -e ".[voice]"` to enable local faster-whisper transcription from the browser microphone. Reply speech can use an installed browser/OS voice; it is not a voice clone. Wake word and always-listening behavior are not implemented. See [docs/VOICE.md](docs/VOICE.md) for data handling and limits.
-- **Windows desktop app and voice:** install `pip install -e ".[desktop]"`, then run `python -m mate.cli companion`. The tray's **Open MATE app** opens a standalone native Tk window, not a browser tab. Start/stop voice from the tray menu; Ctrl+Alt+M is removed. Voice is English-only and uses local faster-whisper plus `MATE_FAST_MODEL` (`qwen3:4b` by default) when installed. The phrase “DADDY'S HOME” is selected but wake-word detection is not active yet; the mic stays closed while idle. Low-risk directly requested app launches and window inspection no longer trigger redundant confirmations. Clicks, typing into desktop controls, shell, writes, and high-impact external actions stay approval-gated. See [docs/VOICE.md](docs/VOICE.md).
+- **Windows desktop app and voice (prototype):** install `pip install -e ".[desktop]"`, then run `python -m mate.cli companion`. The standalone native Tk window and English-only push-to-talk path have not been verified on Rao's laptop and previously failed in user testing. “DADDY'S HOME” is not an active wake word. See [docs/VOICE.md](docs/VOICE.md).
+- **OpenClaw + Ollama + Freefall:** preferred integration experiment. Complete setup via [docs/OPENCLAW-FREEFALL.md](docs/OPENCLAW-FREEFALL.md) and `scripts/connect-openclaw-freefall.ps1`; Freefall's Windows support is preview and its desktop-action limits are documented.
 - **Google Drive/Gmail, Dropbox, Supabase, Linear, Vercel:** credentials are not needed for the core and are not yet wired to user-facing tools. The architecture deliberately adds one connector at a time with minimal scopes and review gates.
 
 ### Run at login / 24-7 use
