@@ -24,6 +24,7 @@ dependencies = [
 voice = ["faster-whisper>=1.0"]
 desktop = ["pystray>=0.19", "Pillow>=10", "sounddevice>=0.4", "pyttsx3>=2.90", "pywinauto>=0.6.8", "faster-whisper>=1.0"]
 browser = ["playwright>=1.44"]
+mcp = ["mcp>=1.30,<2"]
 github = ["PyGithub>=2.3"]
 google = ["google-api-python-client>=2.140", "google-auth-oauthlib>=1.2"]
 dropbox = ["dropbox>=11.36"]

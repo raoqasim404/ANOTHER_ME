@@ -28,8 +28,9 @@ agent = Agent(brain=brain)
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     store.seed_owner_profile()
+    await agent.prepare_integrations()
     yield
-    await brain.close()
+    await agent.close()
 
 
 app = FastAPI(title="MATE · Another Me", version="0.1.0", docs_url="/api/docs", lifespan=lifespan)
@@ -50,8 +51,18 @@ class ApprovalRequest(BaseModel):
 async def health() -> dict[str, Any]:
     agent.expire_pending()
     result = await brain.health()
-    return {"ok": result["ok"], "mate": settings.mate_name, "ollama": result,
-            "tools": agent.tools.names(), "approval_queue": len(agent.pending)}
+    payload = {
+        "ok": result["ok"],
+        "mate": settings.mate_name,
+        "brain": result,
+        "tools": agent.tools.names(),
+        "integrations": agent._mcp_manager.errors if agent._mcp_manager else [],
+        "approval_queue": len(agent.pending),
+    }
+    if result.get("backend") == "ollama":
+        # Keep the original health response field for existing Ollama consumers.
+        payload["ollama"] = result
+    return payload
 
 
 @app.get("/api/history/{session_id}")

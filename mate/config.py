@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     # Server
     mate_host: str = "127.0.0.1"
     mate_port: int = 8000
+    mate_mcp_servers_file: str = ""
 
     # Integrations
     github_token: str = ""

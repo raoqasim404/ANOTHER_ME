@@ -88,7 +88,7 @@ def chat() -> None:
                     agent.reject(pending["id"])
                     console.print("[dim]Action rejected; nothing was run.[/]")
         finally:
-            await agent.brain.close()
+            await agent.close()
 
     try:
         asyncio.run(loop())

@@ -9,8 +9,8 @@ This repository is evaluating a **single primary assistant runtime**, backed by 
 
 ## Integration status
 
-- **Implemented in this repository:** optional MATE → OpenJarvis local chat/tool-call inference adapter; MATE still applies its existing tool registry and approval flow.
-- **Not yet integrated into one MATE experience:** OpenJarvis CLI voice, OpenJarvis MCP tools, OpenClaw channel handoff, and direct Freefall MCP tools inside MATE. The current OpenClaw connector is a separate setup route.
+- **Implemented in this repository:** optional MATE → OpenJarvis local chat/tool-call inference adapter, plus an opt-in MATE stdio MCP bridge with explicit tool allowlists, approvals, and a Freefall dry-run restriction. The bridge has a local fixture test; real OpenClaw/Freefall interoperability is not yet verified.
+- **Not yet integrated into one MATE experience:** OpenJarvis CLI voice, OpenJarvis MCP tools, and a persistent OpenClaw channel/session handoff.
 - **Not Windows-validated:** startup, model routing, voice recognition, tool calling, or Freefall behavior on Rao's laptop.
 
 ## Which assistant should be the “brain”?
@@ -42,43 +42,52 @@ MATE now has an optional **OpenJarvis inference adapter**. It sends chat and too
    ```
 
    In MATE's private `.env`, set `MATE_BRAIN_BACKEND=openjarvis`, `OPENJARVIS_BASE_URL=http://127.0.0.1:8010/v1`, and `MATE_PRIMARY_MODEL=qwen3:8b`; then run `mate doctor` and `mate chat`. MATE sends tool schemas to OpenJarvis and executes returned calls through MATE's existing approval policy; OpenJarvis does not execute MATE's tools itself. Revert to `MATE_BRAIN_BACKEND=ollama` to bypass the adapter.
-4. Install Freefall's official Windows MSI. For OpenJarvis, configure its user settings (normally `%USERPROFILE%\.openjarvis\config.toml`) with Ollama and MCP enabled. Merge with existing settings rather than duplicating TOML sections:
 
-   ```toml
-   [engine]
-   default = "ollama"
 
-   [intelligence]
-   default_model = "qwen3:8b"
+## Optional MATE MCP connections
 
-   [agent]
-   default_agent = "orchestrator"
+This is independent of the OpenJarvis inference setup above. It lets MATE expose selected OpenClaw channel tools and Freefall planning/status tools in MATE chat. It is not a persistent channel handoff: MATE does not become an OpenClaw Gateway client or receive inbound channel events on its own.
 
-   [tools.mcp]
-   enabled = true
-   servers = "mcp-servers.json"
+1. Install Freefall's official Windows MSI only after reviewing its unsigned installer and preview status. OpenClaw's `mcp serve` requires a running, configured local Gateway and available routed conversations.
+2. In MATE's private `.env`, set `MATE_MCP_SERVERS_FILE=./data/mcp-servers.json`, then install the optional MCP dependency in MATE's project environment:
+
+   ```powershell
+   pip install -e ".[mcp]"
    ```
 
-4. Create `%USERPROFILE%\.openjarvis\mcp-servers.json` with the Freefall MSI's bundled Python as an MCP subprocess. The default MSI path is shown below; if installed elsewhere, use the actual path to `brain\python\python.exe`. Keep the initial tool whitelist conservative; it intentionally excludes direct action/mode-changing tools.
+3. Create the config below and adjust install paths. MATE starts each configured command as a subprocess, so only list commands and servers you trust. It passes only common runtime variables (such as `PATH` and Windows user paths), not the whole MATE process environment; add any additional required variables explicitly under that server's `env` object. Explicitly allowlisted tools are still subject to MATE approval except the listed read/status tools. This example allows OpenClaw conversation reads plus **approval-gated** sends, and Freefall's **approval-gated dry-run planner only**. It omits Freefall's direct action, mode-change, and image-observation tools, and OpenClaw's permission-response tools. On Windows, run OpenClaw MCP through `cmd.exe` because the npm launcher is commonly a `.cmd` file; adjust executable paths if your installs differ.
 
    ```json
-   [
-     {
-       "name": "freefall",
-       "command": "C:\\Program Files\\Freefall\\brain\\python\\python.exe",
-       "args": ["-I", "-B", "-m", "freefall.cli", "mcp"],
-       "include_tools": [
-         "freefall_observe",
-         "freefall_run_task",
-         "freefall_task_status",
-         "freefall_tasks",
-         "freefall_stop"
-       ]
-     }
-   ]
+   {
+     "servers": [
+       {
+         "name": "openclaw",
+         "command": "cmd.exe",
+         "args": ["/d", "/s", "/c", "openclaw mcp serve"],
+         "allow_tools": [
+           "conversations_list", "conversation_get", "messages_read",
+           "events_poll", "events_wait", "messages_send"
+         ],
+         "no_approval_tools": [
+           "conversations_list", "conversation_get", "messages_read",
+           "events_poll", "events_wait"
+         ]
+       },
+       {
+         "name": "freefall",
+         "command": "C:\\Program Files\\Freefall\\brain\\python\\python.exe",
+         "args": ["-I", "-B", "-m", "freefall.cli", "mcp"],
+         "cwd": "C:\\Program Files\\Freefall",
+         "allow_tools": [
+           "freefall_run_task", "freefall_task_status", "freefall_tasks", "freefall_stop"
+         ],
+         "no_approval_tools": ["freefall_task_status", "freefall_tasks"]
+       }
+     ]
+   }
    ```
 
-   OpenJarvis's MCP integration is documented at [External MCP Servers](https://open-jarvis.github.io/OpenJarvis/user-guide/mcp-external-servers/). The Windows-specific bundled-Python path is based on Freefall's current MSI packaging and has not been exercised from an OpenJarvis Windows install here. OpenJarvis discovers MCP tools when a tool-using agent starts; confirm in logs that the Freefall tools were discovered before asking it to use them.
+   MATE forces `freefall_run_task` to `dry-run`, selects `ollama:<MATE_PRIMARY_MODEL>` as its planner, and still requires approval before calling it. This integration config only controls which tools are offered to MATE; a live MCP server may advertise different names. Check MATE's health output and logs for failed connections or allowlisted names missing from a server. MCP output is treated as untrusted text and capped. Do not assume server execution or screen-capture behavior has been tested on Windows.
 
 ## OpenClaw route (alternative)
 
