@@ -236,3 +236,7 @@ def run_native_app() -> None:
     load_history()
     message_input.focus_set()
     root.mainloop()
+
+
+if __name__ == "__main__":
+    run_native_app()
