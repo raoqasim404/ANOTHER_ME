@@ -52,7 +52,7 @@ def main() -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     if len(sys.argv) not in {2, 3}:
-        print("Usage: python -m mate.voice_worker AUDIO_PATH [auto|en|ur|pa]", file=sys.stderr)
+        print("Usage: python -m mate.voice_worker AUDIO_PATH [auto|en|hi|ur|pa]", file=sys.stderr)
         return 2
     language = sys.argv[2] if len(sys.argv) == 3 else "auto"
     try:

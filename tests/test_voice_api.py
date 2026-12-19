@@ -37,26 +37,27 @@ async def test_voice_route_uses_local_transcriber_and_deletes_temporary_audio(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("language", ["ur", "hi"])
 async def test_voice_route_passes_selected_language_to_local_transcriber(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, language: str
 ) -> None:
-    class UrduTranscriber:
-        def transcribe(self, _audio_path: Path, language: str = "auto") -> dict[str, str]:
-            assert language == "ur"
-            return {"text": "سلام", "language": "ur"}
+    class LanguageTranscriber:
+        def transcribe(self, _audio_path: Path, selected_language: str = "auto") -> dict[str, str]:
+            assert selected_language == language
+            return {"text": "سلام", "language": language}
 
     monkeypatch.setattr(settings, "mate_data_dir", str(tmp_path))
-    monkeypatch.setattr(server, "transcriber", UrduTranscriber())
+    monkeypatch.setattr(server, "transcriber", LanguageTranscriber())
     transport = httpx.ASGITransport(app=server.app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
             "/api/voice/transcribe",
             content=b"audio",
-            headers={"Content-Type": "audio/webm", "X-Mate-Language": "ur"},
+            headers={"Content-Type": "audio/webm", "X-Mate-Language": language},
         )
 
     assert response.status_code == 200
-    assert response.json()["language"] == "ur"
+    assert response.json()["language"] == language
 
 
 @pytest.mark.asyncio

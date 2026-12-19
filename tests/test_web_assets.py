@@ -27,6 +27,7 @@ async def test_memory_navigation_is_clickable_and_scripts_load_current_ui() -> N
     assert "serverReachable" in script.text
     assert "MATE is offline" in script.text
     assert 'id="stt-language"' in page.text
+    assert '<option value="hi">Hindi</option>' in page.text
     assert 'id="tts-voice"' in page.text
     assert "X-Mate-Language" in script.text
     assert "autoGainControl: true" in script.text
